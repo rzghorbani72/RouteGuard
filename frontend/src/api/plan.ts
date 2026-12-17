@@ -10,7 +10,8 @@ export type PlanRequest = {
 };
 type Weather = { wind_mph: number | null; rain_in_per_hour: number | null; snow_in_per_hour: number | null };
 export type Checkpoint = Point & { distance_miles: number; eta: string; weather: Weather; risk: string | null; missing_weather: string[] };
-export type Route = { id: string; distance_miles: number; duration_seconds: number; eligible: boolean; miles_by_risk: Record<string, number>; checkpoints: Checkpoint[] };
+export type RouteGeometry = { type: "LineString"; coordinates: [number, number][] };
+export type Route = { id: string; geometry: RouteGeometry; distance_miles: number; duration_seconds: number; eligible: boolean; miles_by_risk: Record<string, number>; checkpoints: Checkpoint[] };
 export type TripPlan = { routes: Route[]; recommended_route_id: string | null; limitations: string[] };
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -32,8 +33,14 @@ function checkpoint(value: unknown): value is Checkpoint {
     (typeof value.risk === "string" || value.risk === null) && strings(value.missing_weather) &&
     optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour);
 }
+function geometry(value: unknown): value is RouteGeometry {
+  return object(value) && value.type === "LineString" && Array.isArray(value.coordinates) &&
+    value.coordinates.length >= 2 && value.coordinates.every((point: unknown) =>
+      Array.isArray(point) && point.length === 2 && number(point[0]) && number(point[1]) &&
+      point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90);
+}
 function route(value: unknown): value is Route {
-  return object(value) && typeof value.id === "string" && number(value.distance_miles) && number(value.duration_seconds) &&
+  return object(value) && typeof value.id === "string" && geometry(value.geometry) && number(value.distance_miles) && number(value.duration_seconds) &&
     typeof value.eligible === "boolean" && object(value.miles_by_risk) && Object.values(value.miles_by_risk).every(number) &&
     Array.isArray(value.checkpoints) && value.checkpoints.every(checkpoint);
 }
