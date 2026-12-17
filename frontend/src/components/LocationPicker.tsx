@@ -47,50 +47,60 @@ function parseLocations(value: unknown): Location[] {
   });
 }
 
-function LocationField({ target, value, onSelect, onClear }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void }): ReactElement {
+function LocationField({ target, value, onSelect, onClear, onLocate, locating, locationError }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void; onLocate: () => void; locating: boolean; locationError: string }): ReactElement {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Location[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (value) {
-      request.current?.abort();
-      setLoading(false);
       setResults([]);
       setError("");
+      setLoading(false);
     }
   }, [value]);
-
-  async function search(): Promise<void> {
-    request.current?.abort();
+  useEffect(() => {
+    const name = query.trim();
+    if (value || name.length < 2) return;
     const controller = new AbortController();
-    request.current = controller;
-    const name = (value?.label ?? query).trim();
-    setResults([]);
-    if (name.length < 2) { setError(text.searchShort); setLoading(false); return; }
-    setError(""); setLoading(true);
-    try {
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setError("");
       const params = new URLSearchParams({ name, count: "5", language: "en", format: "json" });
-      const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: controller.signal });
-      if (!response.ok) throw new Error();
-      const data: unknown = await response.json();
-      const locations = parseLocations(data);
-      if (!controller.signal.aborted) { setResults(locations); if (!locations.length) setError(text.searchEmpty); }
-    } catch {
-      if (!controller.signal.aborted) setError(text.searchError);
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-    }
+      void fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error();
+          const data: unknown = await response.json();
+          const locations = parseLocations(data);
+          if (!controller.signal.aborted) {
+            setResults(locations);
+            setError(locations.length ? "" : text.searchEmpty);
+          }
+        })
+        .catch(() => { if (!controller.signal.aborted) setError(text.searchError); })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    }, 400);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, value]);
+
+  function selectLocation(location: Location): void {
+    setQuery(location.label);
+    setResults([]);
+    setError("");
+    setLoading(false);
+    onSelect(location);
   }
 
   return <fieldset className={`location-field location-${target}`}><legend><span className="location-dot" aria-hidden="true" />{target === "origin" ? text.origin : text.destination}</legend>
-    <label className="sr-only" htmlFor={`${target}-search`}>{text.searchLabel}</label>
-    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { request.current?.abort(); setLoading(false); setResults([]); setError(""); setQuery(event.target.value); if (value) onClear(); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} placeholder={text.searchLabel} maxLength={100} />
-      <button type="button" onClick={search} disabled={loading}>{loading ? text.searching : text.search}</button></div>
-    {error && <p role="status">{error}</p>}
-    {results.length > 0 && <ul className="location-results">{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => { onSelect(location); setResults([]); setQuery(location.label); }}>{location.label}</button></li>)}</ul>}
+    <label className="sr-only" htmlFor={`${target}-search`}>{target === "origin" ? text.origin : text.destination}: {text.searchLabel}</label>
+    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { setLoading(false); setResults([]); setError(""); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
+      if (event.key === "Enter") { event.preventDefault(); if (results[0]) selectLocation(results[0]); }
+      if (event.key === "Escape") { setResults([]); setError(""); }
+    }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={results.length ? `${target}-search-results` : undefined} autoComplete="off" /></div>
+    <div id={`${target}-search-status`} role="status" className="search-status">{loading ? text.searching : error}</div>
+    {results.length > 0 && <ul id={`${target}-search-results`} className="location-results" aria-label={text.searchResults}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
+    <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
+    {locationError && <p className="location-error" role="alert">{locationError}</p>}
     <p className="location-status" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
   </fieldset>;
 }
@@ -105,10 +115,53 @@ export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | n
   const targetRef = useRef<Target>(target);
   const planRef = useRef(plan);
   const changeRef = useRef(onLocationsChange);
+  const locateSequence = useRef<Record<Target, number>>({ origin: 0, destination: 0 });
+  const [locating, setLocating] = useState<Record<Target, boolean>>({ origin: false, destination: false });
+  const [locationErrors, setLocationErrors] = useState<Record<Target, string>>({ origin: "", destination: "" });
+  const invalidateRef = useRef<(target: Target) => void>(() => {});
   planRef.current = plan;
   changeRef.current = onLocationsChange;
   const markers = useRef<maplibregl.Marker[]>([]);
   targetRef.current = target;
+
+  function invalidateLocation(targetName: Target): void {
+    locateSequence.current[targetName] += 1;
+    setLocating((current) => ({ ...current, [targetName]: false }));
+    setLocationErrors((current) => ({ ...current, [targetName]: "" }));
+  }
+  invalidateRef.current = invalidateLocation;
+
+  useEffect(() => () => {
+    locateSequence.current.origin += 1;
+    locateSequence.current.destination += 1;
+  }, []);
+
+  function locate(targetName: Target): void {
+    invalidateLocation(targetName);
+    if (!navigator.geolocation) {
+      setLocationErrors((current) => ({ ...current, [targetName]: text.locationUnsupported }));
+      return;
+    }
+    const sequence = locateSequence.current[targetName];
+    setLocating((current) => ({ ...current, [targetName]: true }));
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (sequence !== locateSequence.current[targetName]) return;
+        setLocating((current) => ({ ...current, [targetName]: false }));
+        const location = { latitude: coords.latitude, longitude: coords.longitude, label: text.currentLocationSelected };
+        onLocationsChange();
+        (targetName === "origin" ? setOrigin : setDestination)(location);
+        mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 12 });
+      },
+      (error) => {
+        if (sequence !== locateSequence.current[targetName]) return;
+        setLocating((current) => ({ ...current, [targetName]: false }));
+        const message = error.code === 1 ? text.locationDenied : error.code === 3 ? text.locationTimedOut : text.locationUnavailable;
+        setLocationErrors((current) => ({ ...current, [targetName]: message }));
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
+    );
+  }
 
   useEffect(() => {
     if (!container.current) return;
@@ -142,6 +195,7 @@ export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | n
       const longitude = ((lngLat.lng + 180) % 360 + 360) % 360 - 180;
       const point = place ?? { latitude, longitude, label: `${text.mapSelection}: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` };
       const selectedTarget = targetRef.current;
+      invalidateRef.current(selectedTarget);
       const setLocation = selectedTarget === "origin" ? setOrigin : setDestination;
       setLocation(point);
       if (selectedTarget === "origin") setTarget("destination");
@@ -188,8 +242,8 @@ export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | n
 
   return <>
     <div className="coordinate-grid">
-      <LocationField target="origin" value={origin} onClear={() => { onLocationsChange(); setOrigin(null); }} onSelect={(location) => { onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
-      <LocationField target="destination" value={destination} onClear={() => { onLocationsChange(); setDestination(null); }} onSelect={(location) => { onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="origin" value={origin} locating={locating.origin} locationError={locationErrors.origin} onLocate={() => locate("origin")} onClear={() => { invalidateLocation("origin"); onLocationsChange(); setOrigin(null); }} onSelect={(location) => { invalidateLocation("origin"); onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="destination" value={destination} locating={locating.destination} locationError={locationErrors.destination} onLocate={() => locate("destination")} onClear={() => { invalidateLocation("destination"); onLocationsChange(); setDestination(null); }} onSelect={(location) => { invalidateLocation("destination"); onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
     </div>
     <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />

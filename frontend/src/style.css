@@ -128,3 +128,9 @@ h1 { font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-weight: 65
 .form-footer { margin-top: 1.4rem; }.form-footer p { color: #62796a; }.primary-button { background: #194b39; min-width: 180px; border-radius: 6px; }
 .results-heading { padding-bottom: 1.15rem; border-bottom: 1px solid #e1e9e0; }.result-count { border-radius: 5px; }.route-grid .route-card { border-color: #d7e2d7; border-radius: 7px; }.route-card-top h3 { font-size: 1.1rem; }.route-metrics strong { color: #183f31; }.risk-bar { height: 12px; }.checkpoint-card { background: #f7faf6; }
 @media (max-width: 700px) { .header-note { display: none; }.hero { min-height: 0; padding: 2rem 0; }.hero-instrument { display: none; }h1 { font-size: clamp(2.35rem, 9vw, 3.2rem); }.route-map { min-height: 320px; }.trip-details-heading { display: block; }.trip-details-heading > p:last-child { margin-bottom: .85rem; }.section-index { display: none; } }
+.search-status { color: #647a6d; font-size: .75rem; }
+.search-status:not(:empty) { margin-top: .55rem; }
+.current-location { display: inline-flex; gap: .35rem; align-items: center; padding: .3rem 0; margin-top: .5rem; background: transparent; color: #236449; font-size: .75rem; font-weight: 700; }
+.current-location:hover { color: #123f2c; text-decoration: underline; }
+.current-location span { font-size: 1.1rem; line-height: 1; }
+.location-error { margin: .4rem 0 0; color: #a22d2d; font-size: .75rem; }
