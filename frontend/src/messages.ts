@@ -51,6 +51,7 @@ export const messages = {
     selectedLocation: "Selected",
     noLocation: "No location selected yet.",
     mapSelection: "Selected on map",
+    near: "Near",
     pickHelp: "Choose which location to set, then click the map. You can also use search above.",
     pickOrigin: "Set origin on map",
     pickDestination: "Set destination on map",

@@ -7,6 +7,23 @@ const text = messages.en;
 type Target = "origin" | "destination";
 type Location = Point & { label: string };
 
+function visiblePlace(map: maplibregl.Map, point: maplibregl.Point): Location | null {
+  const layers = map.getStyle()?.layers.filter((layer) => layer.type === "symbol" && "source-layer" in layer && layer["source-layer"] === "place").map((layer) => layer.id) ?? [];
+  if (!layers.length) return null;
+  const features = map.queryRenderedFeatures([[point.x - 24, point.y - 24], [point.x + 24, point.y + 24]], { layers });
+  let closest: { location: Location; distance: number } | null = null;
+  for (const feature of features) {
+    if (feature.geometry.type !== "Point") continue;
+    const [longitude, latitude] = feature.geometry.coordinates;
+    const label: unknown = feature.properties.name_en ?? feature.properties.name;
+    if (typeof label !== "string" || !label.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    const projected = map.project([longitude, latitude]);
+    const distance = Math.hypot(projected.x - point.x, projected.y - point.y);
+    if (!closest || distance < closest.distance) closest = { location: { latitude, longitude, label: label.trim() }, distance };
+  }
+  return closest?.location ?? null;
+}
+
 function parseLocations(value: unknown): Location[] {
   if (typeof value !== "object" || value === null || !("results" in value)) return [];
   const results: unknown = value.results;
@@ -20,19 +37,27 @@ function parseLocations(value: unknown): Location[] {
   });
 }
 
-function LocationField({ target, value, onSelect }: { target: Target; value: Location | null; onSelect: (location: Location) => void }): ReactElement {
+function LocationField({ target, value, onSelect, onClear }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void }): ReactElement {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Location[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (value) {
+      request.current?.abort();
+      setLoading(false);
+      setResults([]);
+      setError("");
+    }
+  }, [value]);
 
   async function search(): Promise<void> {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const name = query.trim();
+    const name = (value?.label ?? query).trim();
     setResults([]);
     if (name.length < 2) { setError(text.searchShort); setLoading(false); return; }
     setError(""); setLoading(true);
@@ -52,7 +77,7 @@ function LocationField({ target, value, onSelect }: { target: Target; value: Loc
 
   return <fieldset><legend>{target === "origin" ? text.origin : text.destination}</legend>
     <label htmlFor={`${target}-search`}>{text.searchLabel}</label>
-    <div className="search-row"><input id={`${target}-search`} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} maxLength={100} />
+    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { request.current?.abort(); setLoading(false); setResults([]); setError(""); setQuery(event.target.value); if (value) onClear(); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} maxLength={100} />
       <button type="button" onClick={search} disabled={loading}>{loading ? text.searching : text.search}</button></div>
     {error && <p role="status">{error}</p>}
     {results.length > 0 && <ul className="location-results">{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => { onSelect(location); setResults([]); setQuery(location.label); }}>{location.label}</button></li>)}</ul>}
@@ -73,6 +98,8 @@ export function LocationPicker(): ReactElement {
 
   useEffect(() => {
     if (!container.current) return;
+    const reverseTimers: Partial<Record<Target, ReturnType<typeof setTimeout>>> = {};
+    const requests: Partial<Record<Target, AbortController>> = {};
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/positron", center: [-98.5, 39.8], zoom: 3 });
@@ -86,11 +113,34 @@ export function LocationPicker(): ReactElement {
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
     map.on("load", () => { if (!disposed) setMapError(false); });
-    map.on("click", ({ lngLat }) => {
-      const point = { latitude: lngLat.lat, longitude: ((lngLat.lng + 180) % 360 + 360) % 360 - 180, label: text.mapSelection };
-      if (targetRef.current === "origin") { setOrigin(point); setTarget("destination"); } else setDestination(point);
+    map.on("click", ({ lngLat, point: screenPoint }) => {
+      const place = visiblePlace(map, screenPoint);
+      const latitude = lngLat.lat;
+      const longitude = ((lngLat.lng + 180) % 360 + 360) % 360 - 180;
+      const point = place ?? { latitude, longitude, label: `${text.mapSelection}: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` };
+      const selectedTarget = targetRef.current;
+      const setLocation = selectedTarget === "origin" ? setOrigin : setDestination;
+      setLocation(point);
+      if (selectedTarget === "origin") setTarget("destination");
+      clearTimeout(reverseTimers[selectedTarget]);
+      requests[selectedTarget]?.abort();
+      if (place) return;
+      reverseTimers[selectedTarget] = setTimeout(() => {
+        const controller = new AbortController();
+        requests[selectedTarget] = controller;
+        const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
+        void fetch(`/api/routing/reverse-geocode/?${params}`, { signal: controller.signal })
+          .then(async (response) => {
+            if (!response.ok) return;
+            const data: unknown = await response.json();
+            if (typeof data !== "object" || data === null || !("name" in data) || typeof data.name !== "string" || !data.name.trim()) return;
+            const label = `${text.near} ${data.name.trim()}`;
+            setLocation((current) => current === point ? { ...point, label } : current);
+          })
+          .catch(() => { /* Keep the selected coordinates if lookup is unavailable. */ });
+      }, 400);
     });
-    return () => { disposed = true; markers.current.forEach((marker) => marker.remove()); markers.current = []; mapRef.current = null; map.remove(); };
+    return () => { disposed = true; Object.values(reverseTimers).forEach(clearTimeout); Object.values(requests).forEach((request) => request.abort()); markers.current.forEach((marker) => marker.remove()); markers.current = []; mapRef.current = null; map.remove(); };
   }, []);
 
   useEffect(() => {
@@ -105,8 +155,8 @@ export function LocationPicker(): ReactElement {
 
   return <>
     <div className="coordinate-grid">
-      <LocationField target="origin" value={origin} onSelect={(location) => { setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
-      <LocationField target="destination" value={destination} onSelect={(location) => { setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="origin" value={origin} onClear={() => setOrigin(null)} onSelect={(location) => { setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="destination" value={destination} onClear={() => setDestination(null)} onSelect={(location) => { setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
     </div>
     <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />

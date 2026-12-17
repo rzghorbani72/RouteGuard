@@ -6,10 +6,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from routing.api.serializers import PlanRequestSerializer
+from routing.api.serializers import CoordinateSerializer, PlanRequestSerializer
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Risk
 from routing.providers.graphhopper import RoutingProviderError
+from routing.providers.geocoding import GeocodingProviderError, reverse_geocode
 from routing.providers.open_meteo import WeatherProviderError
 from routing.services import TripPlan, plan_trip
 
@@ -87,3 +88,18 @@ class PlanView(APIView):
         except ValueError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(plan_response(plan))
+
+
+class ReverseGeocodeView(APIView):
+    def get(self, request):
+        serializer = CoordinateSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        key = os.environ.get("GRAPHOPPER_API_KEY", "")
+        if not key:
+            return Response({"detail": "Geocoding provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        data = cast(CoordinateData, serializer.validated_data)
+        try:
+            name = reverse_geocode(RoutePoint(**data), key)
+        except GeocodingProviderError:
+            return Response({"detail": "Place lookup is unavailable."}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"name": name})
