@@ -73,7 +73,7 @@ export const messages = {
     search: "Search",
     searching: "Searching…",
     searchResults: "Matching locations",
-    searchHint: "Type at least 3 characters to search.",
+    searchHint: "Enter at least 2 characters for results; 3 characters enables prefix matching.",
     searchShort: "Enter at least two characters.",
     searchEmpty: "No matching places found.",
     searchError: "Location search is unavailable. Try again or choose a point on the map.",

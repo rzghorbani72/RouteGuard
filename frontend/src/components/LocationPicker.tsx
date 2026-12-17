@@ -63,7 +63,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   }, [value]);
   useEffect(() => {
     const name = query.trim();
-    if (value || name.length < 3) return;
+    if (value || name.length === 0) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
@@ -76,7 +76,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
           const locations = parseLocations(data);
           if (!controller.signal.aborted) {
             setResults(locations);
-            setError(locations.length ? "" : text.searchEmpty);
+            setError(locations.length ? "" : name.length < 3 ? text.searchHint : text.searchEmpty);
           }
         })
         .catch(() => { if (!controller.signal.aborted) setError(text.searchError); })
@@ -102,7 +102,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
         if (event.key === "ArrowDown" && open && results.length) { event.preventDefault(); resultList.current?.querySelector("button")?.focus(); }
         if (event.key === "Escape") { setOpen(false); }
       }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length ? `${target}-search-results` : undefined} autoComplete="off" /></div>
-      <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error || (query.trim().length > 0 && query.trim().length < 3 ? text.searchHint : "")) : ""}</div>
+      <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error) : ""}</div>
       {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} className="location-results" aria-label={text.searchResults} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); document.getElementById(`${target}-search`)?.focus(); } }}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
     </div>
     <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
