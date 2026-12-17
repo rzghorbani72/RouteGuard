@@ -65,7 +65,7 @@ export function RouteMap({ plan }: { plan: TripPlan }): ReactElement {
     return () => { disposed = true; map.remove(); };
   }, [plan]);
 
-  return <section aria-labelledby="map-heading">
+  return <section className="route-map-section" aria-labelledby="map-heading">
     <h2 id="map-heading">{text.mapHeading}</h2>
     <p>{text.mapHelp}</p>
     <div className="map-legend">{plan.routes.map((route, index) => <span key={route.id}><i style={{ backgroundColor: colors[index % colors.length] }} aria-hidden="true" />{text.route} {index + 1}{route.id === plan.recommended_route_id ? ` · ${text.recommended}` : ""}</span>)}</div>

@@ -75,13 +75,13 @@ function LocationField({ target, value, onSelect, onClear }: { target: Target; v
     }
   }
 
-  return <fieldset><legend>{target === "origin" ? text.origin : text.destination}</legend>
-    <label htmlFor={`${target}-search`}>{text.searchLabel}</label>
-    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { request.current?.abort(); setLoading(false); setResults([]); setError(""); setQuery(event.target.value); if (value) onClear(); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} maxLength={100} />
+  return <fieldset className={`location-field location-${target}`}><legend><span className="location-dot" aria-hidden="true" />{target === "origin" ? text.origin : text.destination}</legend>
+    <label className="sr-only" htmlFor={`${target}-search`}>{text.searchLabel}</label>
+    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { request.current?.abort(); setLoading(false); setResults([]); setError(""); setQuery(event.target.value); if (value) onClear(); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} placeholder={text.searchLabel} maxLength={100} />
       <button type="button" onClick={search} disabled={loading}>{loading ? text.searching : text.search}</button></div>
     {error && <p role="status">{error}</p>}
     {results.length > 0 && <ul className="location-results">{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => { onSelect(location); setResults([]); setQuery(location.label); }}>{location.label}</button></li>)}</ul>}
-    <p aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
+    <p className="location-status" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
   </fieldset>;
 }
 
@@ -162,11 +162,9 @@ export function LocationPicker(): ReactElement {
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />
     <input type="hidden" name="destinationLatitude" value={destination?.latitude ?? ""} />
     <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
-    <p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution}</a></p>
-    <p>{text.pickHelp}</p>
-    <div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => setTarget("origin")}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => setTarget("destination")}>{text.pickDestination}</button></div>
+    <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => setTarget("origin")}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => setTarget("destination")}>{text.pickDestination}</button></div></div>
     {mapError && <p role="alert">{text.pickerMapError}</p>}
     <div className="route-map" ref={container} aria-label={text.pickerMapLabel} />
-    {(!origin || !destination) && <p>{text.selectBoth}</p>}
+    <div className="map-caption"><span>{text.pickHelp}</span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution} ↗</a></div>
   </>;
 }

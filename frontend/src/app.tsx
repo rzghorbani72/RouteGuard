@@ -50,22 +50,34 @@ export function App(): ReactElement {
   }
 
   return (
-    <main>
-      <header><h1>{text.appName}</h1><p>{text.description}</p></header>
-      <section aria-labelledby="trip-heading">
-        <h2 id="trip-heading">{text.tripDetails}</h2><p>{text.coordinateHelp}</p>
+    <main className="app-shell">
+      <header className="site-header">
+        <a className="brand" href="/" aria-label={text.appName}>
+          <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3 27 7v8c0 7-4.5 11.5-11 14C9.5 26.5 5 22 5 15V7l11-4Z" stroke="currentColor" strokeWidth="1.7"/><path d="m10.5 19 3.5-7 3 5 2-3 3 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+          <span className="brand-copy"><strong>{text.appName}</strong><small>{text.brandTagline}</small></span>
+        </a>
+        <span className="header-note"><span aria-hidden="true">✳</span> {text.brandTagline}</span>
+      </header>
+      <div className="hero">
+        <div><p className="eyebrow"><span aria-hidden="true">✳</span> {text.eyebrow}</p><h1>{text.heroTitle}</h1><p className="hero-description">{text.heroDescription}</p></div>
+        <div className="hero-art" aria-hidden="true"><span className="hero-art-sun"/><span className="hero-art-line hero-art-line-one"/><span className="hero-art-line hero-art-line-two"/><span className="hero-art-line hero-art-line-three"/><span className="hero-art-dot"/></div>
+      </div>
+      <section className="planner-card" aria-labelledby="trip-heading">
+        <div className="section-heading"><div><p className="section-kicker">{text.plannerLabel}</p><h2 id="trip-heading">{text.tripDetails}</h2><p>{text.plannerDescription}</p></div><span className="section-index" aria-hidden="true">01 — 03</span></div>
         <form onSubmit={submit}>
+          <p className="form-kicker">{text.routeSection}</p>
           <LocationPicker />
+          <p className="form-kicker details-kicker">{text.detailsSection}</p>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>
             <label>{text.interval}<select name="interval" defaultValue="25"><option value="10">10 {text.miles}</option><option value="25">25 {text.miles}</option><option value="50">50 {text.miles}</option></select></label>
           </div>
-          <button type="submit" disabled={loading}>{loading ? text.loading : text.submit}</button>
+          <div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>
         </form>
         {error && <p role="alert" className="error">{error}</p>}
       </section>
-      {result && <><RouteMap plan={result} /><section aria-labelledby="results-heading">
+      {result && <><RouteMap plan={result} /><section className="results-card" aria-labelledby="results-heading">
         <h2 id="results-heading">{text.results}</h2>
         {result.recommended_route_id === null && <p>{text.noRecommendation}</p>}
         <div className="route-grid">{result.routes.map((route, index) => <article key={route.id}>
