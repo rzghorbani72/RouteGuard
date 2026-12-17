@@ -1,0 +1,88 @@
+"""Fetch ordinary car routes from GraphHopper and normalize their geometry."""
+
+import json
+from dataclasses import dataclass
+from math import isfinite
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+from routing.domain.checkpoints import RoutePoint
+
+ROUTING_URL = "https://graphhopper.com/api/1/route"
+METERS_PER_MILE = 1609.344
+
+
+class RoutingProviderError(Exception):
+    """The provider could not return a usable response."""
+
+
+@dataclass(frozen=True)
+class ProviderRoute:
+    geometry: tuple[RoutePoint, ...]
+    distance_miles: float
+    duration_seconds: float
+
+
+def _valid_point(point: RoutePoint) -> bool:
+    return (
+        isfinite(point.latitude)
+        and isfinite(point.longitude)
+        and -90 <= point.latitude <= 90
+        and -180 <= point.longitude <= 180
+    )
+
+
+def parse_routes(data: object) -> tuple[ProviderRoute, ...]:
+    """Convert unencoded GeoJSON coordinates (longitude, latitude) to domain points."""
+    try:
+        if not isinstance(data, dict) or not isinstance(data.get("paths"), list):
+            raise ValueError
+        routes = []
+        seen = set()
+        for path in data["paths"]:
+            distance = float(path["distance"])
+            duration = float(path["time"])
+            points = path["points"]
+            if points["type"] != "LineString" or not isinstance(points["coordinates"], list):
+                raise ValueError
+            geometry = tuple(RoutePoint(float(coord[1]), float(coord[0])) for coord in points["coordinates"] if len(coord) == 2)
+            if len(geometry) != len(points["coordinates"]) or len(geometry) < 2:
+                raise ValueError
+            if not all(_valid_point(point) for point in geometry) or len(set(geometry)) < 2:
+                raise ValueError
+            if not isfinite(distance) or distance <= 0 or not isfinite(duration) or duration <= 0:
+                raise ValueError
+            if geometry not in seen:
+                routes.append(ProviderRoute(geometry, distance / METERS_PER_MILE, duration / 1000))
+                seen.add(geometry)
+        if not routes:
+            raise ValueError
+        return tuple(routes)
+    except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
+        raise RoutingProviderError("Routing provider returned an invalid response") from exc
+
+
+def fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> tuple[ProviderRoute, ...]:
+    """Request up to three real alternatives; fewer may be returned by the provider."""
+    if not api_key:
+        raise ValueError("A GraphHopper API key is required")
+    if not _valid_point(origin) or not _valid_point(destination) or origin == destination:
+        raise ValueError("Origin and destination must be distinct valid coordinates")
+    query = urlencode([
+        ("point", f"{origin.latitude},{origin.longitude}"),
+        ("point", f"{destination.latitude},{destination.longitude}"),
+        ("profile", "car"),
+        ("algorithm", "alternative_route"),
+        ("alternative_route.max_paths", "3"),
+        ("points_encoded", "false"),
+        ("instructions", "false"),
+        ("key", api_key),
+    ])
+    try:
+        with urlopen(f"{ROUTING_URL}?{query}", timeout=15) as response:
+            data = json.load(response)
+    except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+        # Never include the request URL or upstream error text: either may contain the key.
+        raise RoutingProviderError("Could not retrieve routes from the routing provider") from None
+    return parse_routes(data)
