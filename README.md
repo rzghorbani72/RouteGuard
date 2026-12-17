@@ -45,3 +45,21 @@ export GRAPHOPPER_API_KEY='your-key-here'
 ```
 
 The command reports the number of routes and checkpoints. The provider may return fewer than three alternatives. Checkpoint times currently use total duration and assume constant average speed; the checkpoint distances are calculated from the returned geometry and can differ from the provider's road-distance total. The adapter has offline tests, but a live response needs a key.
+
+## Trip-planning API
+
+With `GRAPHOPPER_API_KEY` set in the Django process, send a JSON `POST` to `/api/routing/plan/`. Use a future departure time within the available forecast; the date below is an example and must be replaced with a suitable future date:
+
+```json
+{
+  "origin": {"latitude": 41.8781, "longitude": -87.6298},
+  "destination": {"latitude": 42.3314, "longitude": -83.0458},
+  "departure_at": "2027-01-01T10:00:00-06:00",
+  "load_weight_lb": 35000,
+  "sample_interval_miles": 25
+}
+```
+
+The response contains route geometries in GeoJSON longitude–latitude order, checkpoint ETAs and weather, risk summaries, an optional `recommended_route_id`, and limitations. Routes with missing weather or No Travel conditions cannot be recommended. Forecasts outside the available range are marked missing. The response can contain fewer than three routes; there is no via-point fallback yet. A `400` means invalid input or too many checkpoints, `502` means a provider failed, and `503` means the routing key is not configured. Live provider integration has not yet been verified.
+
+Weather data is provided by [Open-Meteo](https://open-meteo.com/); review its current usage terms and attribution requirements before deployment.

@@ -1,0 +1,89 @@
+import os
+from datetime import datetime
+from typing import TypedDict, cast
+
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from routing.api.serializers import PlanRequestSerializer
+from routing.domain.checkpoints import RoutePoint
+from routing.domain.risk import Risk
+from routing.providers.graphhopper import RoutingProviderError
+from routing.providers.open_meteo import WeatherProviderError
+from routing.services import TripPlan, plan_trip
+
+
+class CoordinateData(TypedDict):
+    latitude: float
+    longitude: float
+
+
+class PlanData(TypedDict):
+    origin: CoordinateData
+    destination: CoordinateData
+    departure_at: datetime
+    load_weight_lb: float
+    sample_interval_miles: int
+
+
+def plan_response(plan: TripPlan) -> dict:
+    routes = []
+    for route in plan.routes:
+        checkpoints = []
+        for item in route.checkpoints:
+            risk = item.assessment.risk
+            checkpoints.append({
+                "latitude": item.location.point.latitude,
+                "longitude": item.location.point.longitude,
+                "distance_miles": item.location.distance_miles,
+                "eta": item.location.eta.isoformat(),
+                "weather": {
+                    "wind_mph": item.weather.wind_mph,
+                    "rain_in_per_hour": item.weather.rain_in_per_hour,
+                    "snow_in_per_hour": item.weather.snow_in_per_hour,
+                },
+                "risk": risk.name.lower() if risk is not None else None,
+                "risk_reasons": list(item.assessment.reasons),
+                "missing_weather": list(item.assessment.missing),
+            })
+        routes.append({
+            "id": route.summary.route.route_id,
+            "geometry": {"type": "LineString", "coordinates": [[point.longitude, point.latitude] for point in route.provider_route.geometry]},
+            "distance_miles": route.provider_route.distance_miles,
+            "duration_seconds": route.provider_route.duration_seconds,
+            "checkpoints": checkpoints,
+            "miles_by_risk": {risk.name.lower(): route.summary.miles_by_risk[risk] for risk in Risk},
+            "average_risk": route.summary.average_risk,
+            "eligible": route.summary.eligible,
+        })
+    return {
+        "routes": routes,
+        "recommended_route_id": plan.recommended_route_id,
+        "limitations": [
+            "Routes use a car profile and are not verified for truck restrictions.",
+            "Checkpoint ETAs assume constant average speed; checkpoint distances are estimated from geometry.",
+        ] + (["Fewer than three distinct routes were returned."] if len(routes) < 3 else []),
+    }
+
+
+class PlanView(APIView):
+    def post(self, request):
+        serializer = PlanRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        key = os.environ.get("GRAPHOPPER_API_KEY", "")
+        if not key:
+            return Response({"detail": "Routing provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        # DRF validates these fields at runtime, but its type stubs do not
+        # describe the shape of validated_data for this serializer.
+        data = cast(PlanData, serializer.validated_data)
+        try:
+            plan = plan_trip(
+                RoutePoint(**data["origin"]), RoutePoint(**data["destination"]),
+                data["departure_at"], data["load_weight_lb"], data["sample_interval_miles"], key,
+            )
+        except (RoutingProviderError, WeatherProviderError):
+            return Response({"detail": "A route or weather provider is unavailable."}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(plan_response(plan))
