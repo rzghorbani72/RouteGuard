@@ -33,8 +33,8 @@ h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size
 .coordinate-grid, .fields, .route-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
 .location-field { min-width: 0; margin: 0; padding: .9rem 1rem 1rem; border: 1px solid #dfe8df; border-radius: 10px; background: #fbfcf9; }
 .location-field legend { padding: 0 .4rem; color: #344f44; font-size: .76rem; font-weight: 750; }
-.location-dot { display: inline-block; vertical-align: middle; height: 9px; width: 9px; margin-right: .55rem; background: #2b8064; border-radius: 50%; box-shadow: 0 0 0 3px #dceee4; }
-.location-destination .location-dot { background: #d29a55; box-shadow: 0 0 0 3px #f7e9d8; }
+.location-symbol { display: inline-grid; place-items: center; vertical-align: middle; width: 1.3rem; height: 1.3rem; margin-right: .5rem; border: 1px solid #536a60; border-radius: 4px; background: #fff; color: #233d33; font-size: .68rem; font-weight: 800; }
+.map-location-marker { display: grid; place-items: center; width: 30px; height: 34px; border: 2px solid #fff; border-radius: 7px 7px 7px 2px; background: #203d34; color: #fff; font: 800 14px/1 system-ui, sans-serif; box-shadow: 0 2px 6px #0005; }
 .search-row { display: flex; gap: .5rem; align-items: stretch; }
 .search-row input { flex: 1; min-width: 0; }
 input, select { width: 100%; padding: .8rem .85rem; border: 1px solid #d9e3da; color: #203d34; background: #fff; border-radius: 7px; }
@@ -134,3 +134,21 @@ h1 { font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-weight: 65
 .current-location:hover { color: #123f2c; text-decoration: underline; }
 .current-location span { font-size: 1.1rem; line-height: 1; }
 .location-error { margin: .4rem 0 0; color: #a22d2d; font-size: .75rem; }
+.trip-input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.5rem; align-items: stretch; }
+.trip-input-panel { min-width: 0; border: 1px solid #dce5da; border-radius: 9px; background: #f9fbf8; padding: 1.2rem; }
+.trip-input-panel .panel-kicker { margin: 0 0 1rem; }
+.trip-input-panel .coordinate-grid { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.trip-input-panel .location-field { background: #fff; }
+.trip-input-panel .trip-details-heading { display: block; }
+.trip-input-panel .trip-details-heading > p:last-child { margin: -.35rem 0 1rem; color: #647a6d; }
+.trip-input-panel .fields { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+.trip-input-panel .fields label { gap: .35rem; }
+@media (max-width: 760px) { .trip-input-grid { grid-template-columns: minmax(0, 1fr); }.trip-input-panel { padding: 1rem; } }
+/* Keep search feedback and suggestions above nearby fields instead of shifting them. */
+.location-field:focus-within { position: relative; z-index: 3; }
+.search-container { position: relative; }
+.search-status:not(:empty) { position: absolute; z-index: 4; top: calc(100% + 3px); left: 0; right: 0; margin: 0; padding: .45rem .65rem; background: #fff; border: 1px solid #d5e0d6; border-radius: 6px; box-shadow: 0 6px 16px #17382c1c; }
+.location-results { position: absolute; z-index: 5; top: calc(100% + 3px); left: 0; right: 0; max-height: 15rem; overflow-y: auto; margin: 0; padding: .25rem; background: #fff; border: 1px solid #d5e0d6; border-radius: 7px; box-shadow: 0 8px 20px #17382c26; }
+.location-results button { margin: 0; padding: .5rem .65rem; background: transparent; border-radius: 4px; font-size: .82rem; line-height: 1.25; }
+.location-results button:hover, .location-results button:focus-visible { background: #eaf2e9; }
+.location-results li + li { border-top: 1px solid #edf2ec; }

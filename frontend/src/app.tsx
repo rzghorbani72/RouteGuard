@@ -66,17 +66,15 @@ export function App(): ReactElement {
         <div className="section-heading"><div><p className="section-kicker">{text.plannerLabel}</p><h2 id="trip-heading">{text.tripDetails}</h2><p>{text.plannerDescription}</p></div><span className="section-index" aria-hidden="true">01 — 03</span></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
-          <p className="form-kicker">{text.routeSection}</p>
-          <LocationPicker plan={result} onLocationsChange={() => setResult(null)} />
-          <div className="trip-details-heading"><p className="form-kicker details-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
+          <LocationPicker plan={result} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
+          <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>
             <label>{text.interval}<select name="interval" defaultValue="25"><option value="10">10 {text.miles}</option><option value="25">25 {text.miles}</option><option value="50">50 {text.miles}</option></select></label>
           </div>
-          <div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>
+          </LocationPicker>
         </form>
-        {error && <p role="alert" className="error">{error}</p>}
       </section>
       {result && <RouteResults plan={result} />}
     </main>

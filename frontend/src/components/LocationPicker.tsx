@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Point, TripPlan } from "../api/plan";
@@ -52,6 +52,8 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   const [results, setResults] = useState<Location[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const resultList = useRef<HTMLUListElement>(null);
   useEffect(() => {
     if (value) {
       setResults([]);
@@ -61,7 +63,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   }, [value]);
   useEffect(() => {
     const name = query.trim();
-    if (value || name.length < 2) return;
+    if (value || name.length < 3) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setLoading(true);
@@ -88,24 +90,28 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
     setResults([]);
     setError("");
     setLoading(false);
+    setOpen(false);
     onSelect(location);
   }
 
-  return <fieldset className={`location-field location-${target}`}><legend><span className="location-dot" aria-hidden="true" />{target === "origin" ? text.origin : text.destination}</legend>
+  return <fieldset className={`location-field location-${target}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}><legend><span className="location-symbol" aria-hidden="true">{target === "origin" ? text.originMarker : text.destinationMarker}</span>{target === "origin" ? text.origin : text.destination}</legend>
     <label className="sr-only" htmlFor={`${target}-search`}>{target === "origin" ? text.origin : text.destination}: {text.searchLabel}</label>
-    <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onChange={(event) => { setLoading(false); setResults([]); setError(""); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
-      if (event.key === "Enter") { event.preventDefault(); if (results[0]) selectLocation(results[0]); }
-      if (event.key === "Escape") { setResults([]); setError(""); }
-    }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={results.length ? `${target}-search-results` : undefined} autoComplete="off" /></div>
-    <div id={`${target}-search-status`} role="status" className="search-status">{loading ? text.searching : error}</div>
-    {results.length > 0 && <ul id={`${target}-search-results`} className="location-results" aria-label={text.searchResults}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
+    <div className="search-container">
+      <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setError(""); setOpen(true); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
+        if (event.key === "Enter") { event.preventDefault(); if (open && results[0]) selectLocation(results[0]); }
+        if (event.key === "ArrowDown" && open && results.length) { event.preventDefault(); resultList.current?.querySelector("button")?.focus(); }
+        if (event.key === "Escape") { setOpen(false); }
+      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length ? `${target}-search-results` : undefined} autoComplete="off" /></div>
+      <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error || (query.trim().length > 0 && query.trim().length < 3 ? text.searchHint : "")) : ""}</div>
+      {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} className="location-results" aria-label={text.searchResults} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); document.getElementById(`${target}-search`)?.focus(); } }}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
+    </div>
     <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
     {locationError && <p className="location-error" role="alert">{locationError}</p>}
     <p className="location-status" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
   </fieldset>;
 }
 
-export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | null; onLocationsChange: () => void }): ReactElement {
+export function LocationPicker({ plan, onLocationsChange, children, actions }: { plan: TripPlan | null; onLocationsChange: () => void; children: ReactNode; actions: ReactNode }): ReactElement {
   const [origin, setOrigin] = useState<Location | null>(null);
   const [destination, setDestination] = useState<Location | null>(null);
   const [target, setTarget] = useState<Target>("origin");
@@ -235,20 +241,34 @@ export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | n
     if (!map) return;
     markers.current.forEach((marker) => marker.remove());
     markers.current = [];
-    for (const [location, color] of [[origin, "#126baf"], [destination, "#bc5d0e"]] as const) {
-      if (location) markers.current.push(new maplibregl.Marker({ color }).setLngLat([location.longitude, location.latitude]).addTo(map));
+    for (const [location, symbol, label] of [[origin, text.originMarker, text.origin], [destination, text.destinationMarker, text.destination]] as const) {
+      if (location) {
+        const element = document.createElement("div");
+        element.className = "map-location-marker";
+        element.textContent = symbol;
+        element.setAttribute("role", "img");
+        element.setAttribute("aria-label", label);
+        markers.current.push(new maplibregl.Marker({ element, anchor: "bottom" }).setLngLat([location.longitude, location.latitude]).addTo(map));
+      }
     }
   }, [origin, destination]);
 
   return <>
-    <div className="coordinate-grid">
+    <div className="trip-input-grid">
+    <div className="trip-input-panel route-input-panel">
+      <p className="form-kicker panel-kicker">{text.routeSection}</p>
+      <div className="coordinate-grid">
       <LocationField target="origin" value={origin} locating={locating.origin} locationError={locationErrors.origin} onLocate={() => locate("origin")} onClear={() => { invalidateLocation("origin"); onLocationsChange(); setOrigin(null); }} onSelect={(location) => { invalidateLocation("origin"); onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
       <LocationField target="destination" value={destination} locating={locating.destination} locationError={locationErrors.destination} onLocate={() => locate("destination")} onClear={() => { invalidateLocation("destination"); onLocationsChange(); setDestination(null); }} onSelect={(location) => { invalidateLocation("destination"); onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      </div>
+    </div>
+    <div className="trip-input-panel details-input-panel">{children}</div>
     </div>
     <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />
     <input type="hidden" name="destinationLatitude" value={destination?.latitude ?? ""} />
     <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
+    {actions}
     <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => { onLocationsChange(); setTarget("origin"); }}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => { onLocationsChange(); setTarget("destination"); }}>{text.pickDestination}</button></div></div>
     {mapError && <p role="alert">{text.pickerMapError}</p>}
     <div className="route-map" ref={container} aria-label={text.pickerMapLabel} />
