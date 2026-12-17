@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { Point } from "../api/plan";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { Point, TripPlan } from "../api/plan";
+import { routeColors, showRoutes } from "./mapRoutes";
 import { messages } from "../messages";
 
 const text = messages.en;
+const mapRisks = [
+  { label: text.riskLabels.low, color: "#16835d" },
+  { label: text.riskLabels.moderate, color: "#d8a319" },
+  { label: text.riskLabels.high, color: "#ed7e22" },
+  { label: text.riskLabels.severe, color: "#cf3030" },
+  { label: text.riskLabels.no_travel, color: "#641c35" },
+  { label: text.missingWeather, color: "#66757c" },
+];
 type Target = "origin" | "destination";
 type Location = Point & { label: string };
 
@@ -85,7 +95,7 @@ function LocationField({ target, value, onSelect, onClear }: { target: Target; v
   </fieldset>;
 }
 
-export function LocationPicker(): ReactElement {
+export function LocationPicker({ plan, onLocationsChange }: { plan: TripPlan | null; onLocationsChange: () => void }): ReactElement {
   const [origin, setOrigin] = useState<Location | null>(null);
   const [destination, setDestination] = useState<Location | null>(null);
   const [target, setTarget] = useState<Target>("origin");
@@ -93,6 +103,10 @@ export function LocationPicker(): ReactElement {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const targetRef = useRef<Target>(target);
+  const planRef = useRef(plan);
+  const changeRef = useRef(onLocationsChange);
+  planRef.current = plan;
+  changeRef.current = onLocationsChange;
   const markers = useRef<maplibregl.Marker[]>([]);
   targetRef.current = target;
 
@@ -114,6 +128,15 @@ export function LocationPicker(): ReactElement {
     map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
     map.on("load", () => { if (!disposed) setMapError(false); });
     map.on("click", ({ lngLat, point: screenPoint }) => {
+      if (planRef.current) {
+        const layers = planRef.current.routes.map((_, index) => `result-checkpoints-${index}`).filter((id) => map.getLayer(id));
+        if (layers.length) {
+          const feature = map.queryRenderedFeatures(screenPoint, { layers })[0];
+          if (feature && typeof feature.properties.description === "string") new maplibregl.Popup().setLngLat(lngLat).setText(feature.properties.description).addTo(map);
+        }
+        return;
+      }
+      changeRef.current();
       const place = visiblePlace(map, screenPoint);
       const latitude = lngLat.lat;
       const longitude = ((lngLat.lng + 180) % 360 + 360) % 360 - 180;
@@ -145,6 +168,16 @@ export function LocationPicker(): ReactElement {
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map || !plan) return;
+    let cleanup: (() => void) | undefined;
+    const draw = () => { cleanup = showRoutes(map, plan); };
+    if (map.isStyleLoaded()) draw();
+    else map.once("load", draw);
+    return () => { map.off("load", draw); cleanup?.(); };
+  }, [plan]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map) return;
     markers.current.forEach((marker) => marker.remove());
     markers.current = [];
@@ -155,16 +188,18 @@ export function LocationPicker(): ReactElement {
 
   return <>
     <div className="coordinate-grid">
-      <LocationField target="origin" value={origin} onClear={() => setOrigin(null)} onSelect={(location) => { setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
-      <LocationField target="destination" value={destination} onClear={() => setDestination(null)} onSelect={(location) => { setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="origin" value={origin} onClear={() => { onLocationsChange(); setOrigin(null); }} onSelect={(location) => { onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="destination" value={destination} onClear={() => { onLocationsChange(); setDestination(null); }} onSelect={(location) => { onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
     </div>
     <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />
     <input type="hidden" name="destinationLatitude" value={destination?.latitude ?? ""} />
     <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
-    <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => setTarget("origin")}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => setTarget("destination")}>{text.pickDestination}</button></div></div>
+    <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => { onLocationsChange(); setTarget("origin"); }}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => { onLocationsChange(); setTarget("destination"); }}>{text.pickDestination}</button></div></div>
     {mapError && <p role="alert">{text.pickerMapError}</p>}
     <div className="route-map" ref={container} aria-label={text.pickerMapLabel} />
-    <div className="map-caption"><span>{text.pickHelp}</span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution} ↗</a></div>
+    {plan && <div className="map-legend result-map-legend">{plan.routes.map((route, index) => <span key={route.id}><i style={{ backgroundColor: routeColors[index % routeColors.length] }} aria-hidden="true" />{text.route} {index + 1}{route.id === plan.recommended_route_id ? ` · ${text.recommended}` : ""}</span>)}</div>}
+    {plan && <div className="map-risk-legend" aria-label={text.mapRiskLegend}><strong>{text.mapRiskLegend}</strong>{mapRisks.map(({ label, color }) => <span key={label}><i style={{ backgroundColor: color }} aria-hidden="true" />{label}</span>)}</div>}
+    <div className="map-caption"><span>{plan ? text.mapHelp : text.pickHelp}</span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution} ↗</a></div>
   </>;
 }

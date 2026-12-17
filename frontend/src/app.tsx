@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { planTrip, type TripPlan } from "./api/plan";
 import { messages } from "./messages";
-import { RouteMap } from "./components/RouteMap";
+import { RouteResults } from "./components/RouteResults";
 import { LocationPicker } from "./components/LocationPicker";
 import "./style.css";
 
 const text = messages.en;
-
-function measurement(value: number | null, unit: string): string {
-  return value === null ? text.unknown : `${value.toFixed(2)} ${unit}`;
-}
 
 export function App(): ReactElement {
   const [result, setResult] = useState<TripPlan | null>(null);
@@ -60,14 +56,19 @@ export function App(): ReactElement {
       </header>
       <div className="hero">
         <div><p className="eyebrow"><span aria-hidden="true">✳</span> {text.eyebrow}</p><h1>{text.heroTitle}</h1><p className="hero-description">{text.heroDescription}</p></div>
-        <div className="hero-art" aria-hidden="true"><span className="hero-art-sun"/><span className="hero-art-line hero-art-line-one"/><span className="hero-art-line hero-art-line-two"/><span className="hero-art-line hero-art-line-three"/><span className="hero-art-dot"/></div>
+        <div className="hero-instrument" aria-hidden="true">
+          <div className="instrument-top"><span>{text.heroRoute}</span><span>↗</span></div>
+          <svg className="instrument-art" viewBox="0 0 310 120" fill="none"><path d="M4 96C52 96 53 24 110 24s57 68 111 68c38 0 48-47 85-47" stroke="currentColor" strokeOpacity=".23" strokeWidth="1" strokeDasharray="4 6"/><path d="M4 96C52 96 53 24 110 24s57 68 111 68c38 0 48-47 85-47" stroke="currentColor" strokeWidth="2.5" strokeDasharray="170 600"/><circle cx="110" cy="24" r="6" fill="currentColor"/><circle cx="221" cy="92" r="6" fill="currentColor"/><circle cx="306" cy="45" r="5" fill="currentColor"/></svg>
+          <div className="instrument-bottom"><span>{text.heroWeather}</span><span>01 — 03</span></div>
+        </div>
       </div>
       <section className="planner-card" aria-labelledby="trip-heading">
         <div className="section-heading"><div><p className="section-kicker">{text.plannerLabel}</p><h2 id="trip-heading">{text.tripDetails}</h2><p>{text.plannerDescription}</p></div><span className="section-index" aria-hidden="true">01 — 03</span></div>
+        <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
           <p className="form-kicker">{text.routeSection}</p>
-          <LocationPicker />
-          <p className="form-kicker details-kicker">{text.detailsSection}</p>
+          <LocationPicker plan={result} onLocationsChange={() => setResult(null)} />
+          <div className="trip-details-heading"><p className="form-kicker details-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>
@@ -77,24 +78,7 @@ export function App(): ReactElement {
         </form>
         {error && <p role="alert" className="error">{error}</p>}
       </section>
-      {result && <><RouteMap plan={result} /><section className="results-card" aria-labelledby="results-heading">
-        <h2 id="results-heading">{text.results}</h2>
-        {result.recommended_route_id === null && <p>{text.noRecommendation}</p>}
-        <div className="route-grid">{result.routes.map((route, index) => <article key={route.id}>
-          <h3>{text.route} {index + 1} {route.id === result.recommended_route_id && <span className="badge">{text.recommended}</span>}</h3>
-          <p>{route.eligible ? text.eligible : text.ineligible}</p>
-          <p>{text.distance}: {route.distance_miles.toFixed(1)} {text.miles} · {text.duration}: {(route.duration_seconds / 3600).toFixed(1)} {text.hours}</p>
-          <h4>{text.riskMiles}</h4><ul>{Object.entries(route.miles_by_risk).map(([risk, miles]) => <li key={risk}>{risk.replaceAll("_", " ")}: {miles.toFixed(1)} {text.miles}</li>)}</ul>
-          <details><summary>{text.checkpoints} ({route.checkpoints.length})</summary>
-            <ol>{route.checkpoints.map((point, i) => <li key={i}>
-              <p>{point.distance_miles.toFixed(1)} {text.miles} · {text.eta}: {new Date(point.eta).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} · {text.risk}: {point.risk?.replaceAll("_", " ") ?? text.unknown}</p>
-              <p>{text.weather}: {text.wind} {measurement(point.weather.wind_mph, "mph")}, {text.rain} {measurement(point.weather.rain_in_per_hour, "in/hr")}, {text.snow} {measurement(point.weather.snow_in_per_hour, "in/hr")}</p>
-              {point.missing_weather.length > 0 && <p>{text.missing}: {point.missing_weather.join(", ")}</p>}
-            </li>)}</ol>
-          </details>
-        </article>)}</div>
-        <h3>{text.limitations}</h3><ul>{result.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
-      </section></>}
+      {result && <RouteResults plan={result} />}
     </main>
   );
 }
