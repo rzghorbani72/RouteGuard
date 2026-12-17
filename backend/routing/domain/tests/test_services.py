@@ -1,0 +1,66 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+
+from django.test import SimpleTestCase
+
+from routing.domain.checkpoints import RoutePoint
+from routing.domain.risk import Risk
+from routing.providers.graphhopper import ProviderRoute
+from routing.providers.open_meteo import WeatherProviderError
+from routing.services import plan_trip
+
+
+class PlanTripTests(SimpleTestCase):
+    def setUp(self):
+        self.now = datetime(2026, 1, 1, 9, tzinfo=timezone.utc)
+        self.departure = self.now + timedelta(hours=1)
+        self.origin = RoutePoint(0, 0)
+        self.destination = RoutePoint(0, 0.1)
+        self.routes = (
+            ProviderRoute((self.origin, RoutePoint(0.01, 0.05), self.destination), 8, 1200),
+            ProviderRoute((self.origin, RoutePoint(-0.01, 0.05), self.destination), 8, 1800),
+        )
+        self.forecast = {
+            "utc_offset_seconds": 0,
+            "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"},
+            "hourly": {"time": ["2026-01-01T10:00", "2026-01-01T11:00"], "wind_speed_10m": [0, 0], "rain": [0, 0], "showers": [0, 0], "snowfall": [0, 0]},
+        }
+        self.route_provider = Mock(return_value=self.routes)
+        self.weather_provider = Mock(side_effect=lambda points: tuple(self.forecast for _ in points))
+
+    def plan(self, **kwargs):
+        params = dict(origin=self.origin, destination=self.destination, departure=self.departure, load_weight_lb=0, interval_miles=25, api_key="test", route_provider=self.route_provider, weather_provider=self.weather_provider, now=self.now)
+        params.update(kwargs)
+        return plan_trip(**params)
+
+    def test_plans_and_recommends_faster_equal_risk_route(self):
+        result = self.plan()
+        self.assertEqual(len(result.routes), 2)
+        self.assertEqual(result.recommended_route_id, result.routes[0].summary.route.route_id)
+        self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.LOW)
+        self.assertEqual(len(self.weather_provider.call_args.args[0]), 2)  # shared endpoints
+        self.assertEqual(result.routes[0].checkpoints[-1].location.eta, self.departure + timedelta(seconds=1200))
+
+    def test_missing_weather_blocks_recommendation(self):
+        self.forecast["hourly"]["rain"] = [None, None]
+        result = self.plan()
+        self.assertIsNone(result.recommended_route_id)
+        self.assertFalse(result.routes[0].summary.eligible)
+        self.assertIn("rain", result.routes[0].checkpoints[0].assessment.missing)
+
+    def test_outside_forecast_and_no_travel_block_recommendation(self):
+        self.forecast["hourly"]["wind_speed_10m"] = [55, 55]
+        self.assertIsNone(self.plan().recommended_route_id)
+        self.assertIsNone(self.plan(departure=self.departure + timedelta(days=1)).recommended_route_id)
+
+    def test_invalid_inputs_are_rejected_before_provider_calls(self):
+        for params in ({"load_weight_lb": -1}, {"interval_miles": 12}, {"departure": self.now - timedelta(seconds=1)}):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                self.plan(**params)
+        self.route_provider.assert_not_called()
+
+    def test_rejects_mismatched_weather_batch(self):
+        self.weather_provider.return_value = ()
+        self.weather_provider.side_effect = None
+        with self.assertRaises(WeatherProviderError):
+            self.plan()
