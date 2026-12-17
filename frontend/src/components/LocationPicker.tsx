@@ -1,0 +1,122 @@
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import * as maplibregl from "maplibre-gl";
+import type { Point } from "../api/plan";
+import { messages } from "../messages";
+
+const text = messages.en;
+type Target = "origin" | "destination";
+type Location = Point & { label: string };
+
+function parseLocations(value: unknown): Location[] {
+  if (typeof value !== "object" || value === null || !("results" in value)) return [];
+  const results: unknown = value.results;
+  if (!Array.isArray(results)) return [];
+  return results.flatMap((item: unknown) => {
+    if (typeof item !== "object" || item === null || !("name" in item) || !("latitude" in item) || !("longitude" in item)) return [];
+    if (typeof item.name !== "string" || typeof item.latitude !== "number" || !Number.isFinite(item.latitude) || item.latitude < -90 || item.latitude > 90 || typeof item.longitude !== "number" || !Number.isFinite(item.longitude) || item.longitude < -180 || item.longitude > 180) return [];
+    const region = "admin1" in item && typeof item.admin1 === "string" ? item.admin1 : "";
+    const country = "country" in item && typeof item.country === "string" ? item.country : "";
+    return [{ latitude: item.latitude, longitude: item.longitude, label: [item.name, region, country].filter(Boolean).join(", ") }];
+  });
+}
+
+function LocationField({ target, value, onSelect }: { target: Target; value: Location | null; onSelect: (location: Location) => void }): ReactElement {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Location[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function search(): Promise<void> {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const name = query.trim();
+    setResults([]);
+    if (name.length < 2) { setError(text.searchShort); setLoading(false); return; }
+    setError(""); setLoading(true);
+    try {
+      const params = new URLSearchParams({ name, count: "5", language: "en", format: "json" });
+      const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error();
+      const data: unknown = await response.json();
+      const locations = parseLocations(data);
+      if (!controller.signal.aborted) { setResults(locations); if (!locations.length) setError(text.searchEmpty); }
+    } catch {
+      if (!controller.signal.aborted) setError(text.searchError);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return <fieldset><legend>{target === "origin" ? text.origin : text.destination}</legend>
+    <label htmlFor={`${target}-search`}>{text.searchLabel}</label>
+    <div className="search-row"><input id={`${target}-search`} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void search(); } }} maxLength={100} />
+      <button type="button" onClick={search} disabled={loading}>{loading ? text.searching : text.search}</button></div>
+    {error && <p role="status">{error}</p>}
+    {results.length > 0 && <ul className="location-results">{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => { onSelect(location); setResults([]); setQuery(location.label); }}>{location.label}</button></li>)}</ul>}
+    <p aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
+  </fieldset>;
+}
+
+export function LocationPicker(): ReactElement {
+  const [origin, setOrigin] = useState<Location | null>(null);
+  const [destination, setDestination] = useState<Location | null>(null);
+  const [target, setTarget] = useState<Target>("origin");
+  const [mapError, setMapError] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const targetRef = useRef<Target>(target);
+  const markers = useRef<maplibregl.Marker[]>([]);
+  targetRef.current = target;
+
+  useEffect(() => {
+    if (!container.current) return;
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/positron", center: [-98.5, 39.8], zoom: 3 });
+    } catch {
+      setMapError(true);
+      return;
+    }
+    mapRef.current = map;
+    let disposed = false;
+    setMapError(false);
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
+    map.on("load", () => { if (!disposed) setMapError(false); });
+    map.on("click", ({ lngLat }) => {
+      const point = { latitude: lngLat.lat, longitude: ((lngLat.lng + 180) % 360 + 360) % 360 - 180, label: text.mapSelection };
+      if (targetRef.current === "origin") { setOrigin(point); setTarget("destination"); } else setDestination(point);
+    });
+    return () => { disposed = true; markers.current.forEach((marker) => marker.remove()); markers.current = []; mapRef.current = null; map.remove(); };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    markers.current.forEach((marker) => marker.remove());
+    markers.current = [];
+    for (const [location, color] of [[origin, "#126baf"], [destination, "#bc5d0e"]] as const) {
+      if (location) markers.current.push(new maplibregl.Marker({ color }).setLngLat([location.longitude, location.latitude]).addTo(map));
+    }
+  }, [origin, destination]);
+
+  return <>
+    <div className="coordinate-grid">
+      <LocationField target="origin" value={origin} onSelect={(location) => { setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="destination" value={destination} onSelect={(location) => { setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+    </div>
+    <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
+    <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />
+    <input type="hidden" name="destinationLatitude" value={destination?.latitude ?? ""} />
+    <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
+    <p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution}</a></p>
+    <p>{text.pickHelp}</p>
+    <div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => setTarget("origin")}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => setTarget("destination")}>{text.pickDestination}</button></div>
+    {mapError && <p role="alert">{text.pickerMapError}</p>}
+    <div className="route-map" ref={container} aria-label={text.pickerMapLabel} />
+    {(!origin || !destination) && <p>{text.selectBoth}</p>}
+  </>;
+}

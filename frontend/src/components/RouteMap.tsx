@@ -14,17 +14,26 @@ export function RouteMap({ plan }: { plan: TripPlan }): ReactElement {
   useEffect(() => {
     if (!container.current || plan.routes.length === 0) return;
     setMapError(false);
-    const map = new maplibregl.Map({
-      container: container.current,
-      style: "https://tiles.openfreemap.org/styles/positron",
-      center: plan.routes[0].geometry.coordinates[0],
-      zoom: 4,
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: container.current,
+        style: "https://tiles.openfreemap.org/styles/positron",
+        center: plan.routes[0].geometry.coordinates[0],
+        zoom: 4,
+      });
+    } catch {
+      setMapError(true);
+      return;
+    }
+    let disposed = false;
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.on("error", (event) => {
-      if (!map.isStyleLoaded() && event.error) setMapError(true);
+      if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true);
     });
     map.on("load", () => {
+      if (disposed) return;
+      setMapError(false);
       const bounds = new maplibregl.LngLatBounds();
       plan.routes.forEach((route, index) => {
         const color = colors[index % colors.length];
@@ -53,7 +62,7 @@ export function RouteMap({ plan }: { plan: TripPlan }): ReactElement {
       });
       if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 });
     });
-    return () => map.remove();
+    return () => { disposed = true; map.remove(); };
   }, [plan]);
 
   return <section aria-labelledby="map-heading">

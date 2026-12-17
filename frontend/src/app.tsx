@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "
 import { planTrip, type TripPlan } from "./api/plan";
 import { messages } from "./messages";
 import { RouteMap } from "./components/RouteMap";
+import { LocationPicker } from "./components/LocationPicker";
 import "./style.css";
 
 const text = messages.en;
@@ -20,6 +21,10 @@ export function App(): ReactElement {
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    if (["originLatitude", "originLongitude", "destinationLatitude", "destinationLongitude"].some((name) => data.get(name) === "")) {
+      setError(text.selectBoth);
+      return;
+    }
     const value = (name: string): number => Number(data.get(name));
     const controller = new AbortController();
     activeRequest.current?.abort();
@@ -50,14 +55,7 @@ export function App(): ReactElement {
       <section aria-labelledby="trip-heading">
         <h2 id="trip-heading">{text.tripDetails}</h2><p>{text.coordinateHelp}</p>
         <form onSubmit={submit}>
-          <div className="coordinate-grid">
-            {([ ["origin", text.origin], ["destination", text.destination] ] as const).map(([name, label]) => (
-              <fieldset key={name}><legend>{label}</legend>
-                <label>{text.latitude}<input name={`${name}Latitude`} type="number" step="any" min="-90" max="90" required /></label>
-                <label>{text.longitude}<input name={`${name}Longitude`} type="number" step="any" min="-180" max="180" required /></label>
-              </fieldset>
-            ))}
-          </div>
+          <LocationPicker />
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>

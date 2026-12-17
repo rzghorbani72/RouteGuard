@@ -19,3 +19,9 @@ summary { cursor: pointer; font-weight: 600; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 1rem; }
 .map-legend span { display: inline-flex; align-items: center; gap: .4rem; }
 .map-legend i { width: 1.5rem; height: .3rem; display: inline-block; }
+.search-row, .map-target { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.search-row input { flex: 1 1 10rem; }
+.map-target { margin-bottom: .75rem; }
+.map-target button[aria-pressed="false"] { background: #e6eef1; color: #172a3a; }
+.location-results { padding-left: 0; list-style: none; }
+.location-results button { background: #e6eef1; color: #172a3a; text-align: left; width: 100%; }
