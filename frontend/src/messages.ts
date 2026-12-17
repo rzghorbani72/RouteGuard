@@ -25,6 +25,8 @@ export const messages = {
     submit: "Find routes",
     loading: "Finding routes…",
     unavailable: "Could not plan this trip. Please try again.",
+    backendUnavailable: "The trip-planning server is unavailable. Check that the backend is running and try again.",
+    networkUnavailable: "Could not connect to RouteGuard. Check your connection and try again.",
     invalidResponse: "The server returned an unexpected response.",
     results: "Route comparison",
     recommended: "Recommended",

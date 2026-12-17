@@ -27,6 +27,11 @@ class OpenMeteoTests(SimpleTestCase):
         self.assertAlmostEqual(weather.snow_in_per_hour, 1)
         self.assertEqual(assess_weather(weather, 0).risk, Risk.SEVERE)
 
+    def test_accepts_open_meteo_live_wind_unit(self):
+        self.data["hourly_units"]["wind_speed_10m"] = "mp/h"
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
+        self.assertEqual(weather.wind_mph, 35)
+
     def test_missing_data_and_outside_forecast_are_not_safe(self):
         self.data["hourly"]["showers"][0] = None
         weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))

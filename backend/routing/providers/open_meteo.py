@@ -35,8 +35,8 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         if not isinstance(data, dict) or data["utc_offset_seconds"] != 0:
             raise ValueError
         units = data["hourly_units"]
-        expected = {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"}
-        if any(units.get(name) != unit for name, unit in expected.items()):
+        expected = {"wind_speed_10m": ("mph", "mp/h"), "rain": ("mm",), "showers": ("mm",), "snowfall": ("cm",)}
+        if any(units.get(name) not in accepted for name, accepted in expected.items()):
             raise ValueError
         hourly = data["hourly"]
         times = hourly["time"]

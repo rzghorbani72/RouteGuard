@@ -83,8 +83,10 @@ class PlanView(APIView):
                 RoutePoint(**data["origin"]), RoutePoint(**data["destination"]),
                 data["departure_at"], data["load_weight_lb"], data["sample_interval_miles"], key,
             )
-        except (RoutingProviderError, WeatherProviderError):
-            return Response({"detail": "A route or weather provider is unavailable."}, status=status.HTTP_502_BAD_GATEWAY)
+        except RoutingProviderError:
+            return Response({"detail": "The routing provider is unavailable or returned invalid data."}, status=status.HTTP_502_BAD_GATEWAY)
+        except WeatherProviderError:
+            return Response({"detail": "The weather provider is unavailable or returned invalid data."}, status=status.HTTP_502_BAD_GATEWAY)
         except ValueError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(plan_response(plan))

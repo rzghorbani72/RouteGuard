@@ -49,16 +49,43 @@ function tripPlan(value: unknown): value is TripPlan {
     (typeof value.recommended_route_id === "string" || value.recommended_route_id === null) && strings(value.limitations);
 }
 
+function errorMessage(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const message = errorMessage(item);
+      if (message) return message;
+    }
+  } else if (object(value)) {
+    for (const item of Object.values(value)) {
+      const message = errorMessage(item);
+      if (message) return message;
+    }
+  }
+  return null;
+}
+
 export async function planTrip(input: PlanRequest, signal: AbortSignal): Promise<TripPlan> {
-  const response = await fetch("/api/routing/plan/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    signal,
-  });
-  const data: unknown = await response.json();
+  let response: Response;
+  try {
+    response = await fetch("/api/routing/plan/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal,
+    });
+  } catch (error: unknown) {
+    if (signal.aborted) throw error;
+    throw new Error(messages.en.networkUnavailable);
+  }
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Proxies and servers may return an empty or non-JSON error response.
+  }
   if (!response.ok) {
-    throw new Error(object(data) && typeof data.detail === "string" ? data.detail : messages.en.unavailable);
+    throw new Error(errorMessage(data) ?? (response.status >= 500 ? messages.en.backendUnavailable : messages.en.unavailable));
   }
   if (!tripPlan(data)) throw new Error(messages.en.invalidResponse);
   return data;
