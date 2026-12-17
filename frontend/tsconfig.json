@@ -6,6 +6,7 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "strict": true,
+    "types": ["geojson"],
     "verbatimModuleSyntax": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true

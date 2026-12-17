@@ -63,3 +63,5 @@ With `GRAPHOPPER_API_KEY` set in the Django process, send a JSON `POST` to `/api
 The response contains route geometries in GeoJSON longitude–latitude order, checkpoint ETAs and weather, risk summaries, an optional `recommended_route_id`, and limitations. Routes with missing weather or No Travel conditions cannot be recommended. Forecasts outside the available range are marked missing. The response can contain fewer than three routes; there is no via-point fallback yet. A `400` means invalid input or too many checkpoints, `502` means a provider failed, and `503` means the routing key is not configured. Live provider integration has not yet been verified.
 
 Weather data is provided by [Open-Meteo](https://open-meteo.com/); review its current usage terms and attribution requirements before deployment.
+
+The route map uses [MapLibre GL JS](https://maplibre.org/) and the [OpenFreeMap](https://openfreemap.org/) Positron style. The map displays provider-returned route geometry and checkpoint risks; checkpoint details are also available in the route list. Map tiles require network access. The forecast heatmap and timeline are not implemented yet.

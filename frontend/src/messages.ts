@@ -35,6 +35,11 @@ export const messages = {
     snow: "Snow",
     riskMiles: "Miles by risk",
     limitations: "Limitations",
+    mapHeading: "Route map",
+    mapHelp: "Select a checkpoint on the map for its risk and estimated arrival. Checkpoint details are also listed below.",
+    mapRiskLegend: "Checkpoint risk: green = low, yellow = moderate, orange = high, red = severe, dark red = no travel, gray = missing weather.",
+    mapError: "The map could not load. Route and checkpoint details remain available below.",
+    mapLabel: "Interactive map of routes and weather checkpoints",
     coordinateHelp: "Enter latitude and longitude for each location.",
   },
 } as const;

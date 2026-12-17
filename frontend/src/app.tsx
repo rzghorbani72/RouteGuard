@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { planTrip, type TripPlan } from "./api/plan";
 import { messages } from "./messages";
+import { RouteMap } from "./components/RouteMap";
 import "./style.css";
 
 const text = messages.en;
@@ -66,7 +67,7 @@ export function App(): ReactElement {
         </form>
         {error && <p role="alert" className="error">{error}</p>}
       </section>
-      {result && <section aria-labelledby="results-heading">
+      {result && <><RouteMap plan={result} /><section aria-labelledby="results-heading">
         <h2 id="results-heading">{text.results}</h2>
         {result.recommended_route_id === null && <p>{text.noRecommendation}</p>}
         <div className="route-grid">{result.routes.map((route, index) => <article key={route.id}>
@@ -83,7 +84,7 @@ export function App(): ReactElement {
           </details>
         </article>)}</div>
         <h3>{text.limitations}</h3><ul>{result.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
-      </section>}
+      </section></>}
     </main>
   );
 }
