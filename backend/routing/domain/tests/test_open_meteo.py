@@ -1,0 +1,53 @@
+import json
+from datetime import datetime, timezone
+from io import BytesIO
+from unittest.mock import patch
+
+from django.test import SimpleTestCase
+
+from routing.domain.checkpoints import RoutePoint
+from routing.domain.risk import Risk, assess_weather
+from routing.providers.open_meteo import WeatherProviderError, fetch_forecasts, weather_at_eta
+
+
+class OpenMeteoTests(SimpleTestCase):
+    def setUp(self):
+        self.data = {
+            "utc_offset_seconds": 0,
+            "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"},
+            "hourly": {"time": ["2026-01-01T10:00", "2026-01-01T11:00"], "wind_speed_10m": [10, 35], "rain": [0, 20.4], "showers": [0, 5], "snowfall": [0, 2.54]},
+        }
+
+    def test_selects_covering_hour_and_converts_units(self):
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
+        self.assertEqual(weather.wind_mph, 35)
+        assert weather.rain_in_per_hour is not None
+        assert weather.snow_in_per_hour is not None
+        self.assertAlmostEqual(weather.rain_in_per_hour, 1)
+        self.assertAlmostEqual(weather.snow_in_per_hour, 1)
+        self.assertEqual(assess_weather(weather, 0).risk, Risk.SEVERE)
+
+    def test_missing_data_and_outside_forecast_are_not_safe(self):
+        self.data["hourly"]["showers"][0] = None
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertEqual(assess_weather(weather, 0).missing, ("rain",))
+        outside = weather_at_eta(self.data, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
+        self.assertEqual(assess_weather(outside, 0).missing, ("wind", "rain", "snow"))
+
+    def test_rejects_bad_units_and_missing_hours(self):
+        self.data["hourly_units"]["snowfall"] = "mm"
+        with self.assertRaises(WeatherProviderError):
+            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.data["hourly_units"]["snowfall"] = "cm"
+        self.data["hourly"]["time"][1] = "2026-01-01T12:00"
+        with self.assertRaises(WeatherProviderError):
+            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+
+    def test_fetch_single_and_multiple_locations(self):
+        point = RoutePoint(41.8, -87.6)
+        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps(self.data).encode())):
+            self.assertEqual(len(fetch_forecasts((point,))), 1)
+        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps([self.data, self.data]).encode())):
+            self.assertEqual(len(fetch_forecasts((point, point))), 2)
+        with self.assertRaises(ValueError):
+            fetch_forecasts(())
