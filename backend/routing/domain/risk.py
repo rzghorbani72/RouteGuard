@@ -16,6 +16,8 @@ class Weather:
     wind_mph: float | None
     rain_in_per_hour: float | None
     snow_in_per_hour: float | None
+    visibility_m: float | None = None
+    weather_code: int | None = None
 
 
 @dataclass(frozen=True)

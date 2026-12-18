@@ -10,16 +10,25 @@ function pointRisk(point: Checkpoint, hour: number | null): string {
   const value = hour === null ? point : point.forecast[hour];
   return !value || value.missing_weather.length || !levels.includes(value.risk ?? "") ? "unknown" : value.risk!;
 }
+function visiblePointRisk(point: Checkpoint, hour: number | null): string {
+  const value = hour === null ? point : point.forecast[hour];
+  if (!value || !levels.includes(value.risk ?? "")) return "unknown";
+  if (value.missing_weather.length && value.risk === "low") return "unknown";
+  return value.risk!;
+}
 function weatherIcon(point: Checkpoint, hour: number | null): string {
   const data = hour === null ? point : point.forecast[hour];
-  if (!data || data.missing_weather.length) return "unknown";
+  if (!data) return "unknown";
+  if (data.weather.visibility_m !== null && data.weather.visibility_m <= 402.336) return "visibility";
+  if (data.weather.weather_code === 45 || data.weather.weather_code === 48) return "fog";
+  if (data.missing_weather.length) return "unknown";
   if ((data.weather.snow_in_per_hour ?? 0) > 0) return "snow";
   if ((data.weather.rain_in_per_hour ?? 0) > 0) return "rain";
   if ((data.weather.wind_mph ?? 0) >= 25) return "wind";
   return "none";
 }
 function ensureWeatherIcons(map: maplibregl.Map): void {
-  for (const [name, symbol] of Object.entries({ rain: "●", snow: "✳", wind: "≋", none: "−", unknown: "?" })) {
+  for (const [name, symbol] of Object.entries({ visibility: "!", fog: "≡", rain: "●", snow: "✳", wind: "≋", none: "−", unknown: "?" })) {
     const id = `weather-icon-${name}`;
     if (map.hasImage(id)) continue;
     const canvas = document.createElement("canvas");
@@ -66,7 +75,7 @@ export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: stri
     map.addLayer({ id: lineId, type: "line", source: lineId, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": colors, "line-width": selected ? 7 : 4, "line-opacity": selected ? 1 : 0.5 } });
     map.addSource(pointId, { type: "geojson", data: { type: "FeatureCollection", features: route.checkpoints.map((point) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [point.longitude, point.latitude] },
-      properties: { risk: pointRisk(point, hour), icon: `weather-icon-${weatherIcon(point, hour)}`, description: `${text.route} ${index + 1} · ${hour === null ? text.eta : text.forecastHour}: ${hour === null ? new Date(point.eta).toLocaleString() : `+${hour}h`} · ${text.risk}: ${pointRisk(point, hour)} · ${text.wind}: ${(hour === null ? point : point.forecast[hour]).weather.wind_mph ?? text.unknown} mph · ${text.rain}: ${(hour === null ? point : point.forecast[hour]).weather.rain_in_per_hour ?? text.unknown} in/hr · ${text.snow}: ${(hour === null ? point : point.forecast[hour]).weather.snow_in_per_hour ?? text.unknown} in/hr` },
+      properties: { risk: visiblePointRisk(point, hour), icon: `weather-icon-${weatherIcon(point, hour)}`, description: `${text.route} ${index + 1} · ${hour === null ? text.eta : text.forecastHour}: ${hour === null ? new Date(point.eta).toLocaleString() : `+${hour}h`} · ${text.observedRisk}: ${(hour === null ? point : point.forecast[hour]).risk ?? text.unknown} · ${(hour === null ? point : point.forecast[hour]).missing_weather.length ? `${text.incompleteRisk} · ` : ""}${text.wind}: ${(hour === null ? point : point.forecast[hour]).weather.wind_mph ?? text.unknown} mph · ${text.rain}: ${(hour === null ? point : point.forecast[hour]).weather.rain_in_per_hour ?? text.unknown} in/hr · ${text.snow}: ${(hour === null ? point : point.forecast[hour]).weather.snow_in_per_hour ?? text.unknown} in/hr` },
     })) } });
     map.addLayer({ id: pointId, type: "circle", source: pointId, paint: { "circle-radius": selected ? 12 : 4, "circle-opacity": selected ? 1 : 0.5, "circle-stroke-opacity": selected ? 1 : 0.5, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff", "circle-color": colors } });
     if (selected) map.addLayer({ id: `${pointId}-icon`, type: "symbol", source: pointId, layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true } });

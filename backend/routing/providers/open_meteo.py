@@ -58,7 +58,19 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         index = next(i for i, time in enumerate(timestamps) if time >= instant)
         wind, rain, showers, snow = (_measurement(field[index]) for field in fields)
         total_rain = None if rain is None or showers is None else (rain + showers) / 25.4
-        return Weather(wind, total_rain, None if snow is None else snow / 2.54)
+        optional = []
+        for name, accepted_units in (("visibility", ("m",)), ("weather_code", ("wmo code",))):
+            values = hourly.get(name)
+            if values is None:
+                optional.append(None)
+                continue
+            if units.get(name) not in accepted_units or not isinstance(values, list) or len(values) != len(times):
+                raise ValueError
+            optional.append(_measurement(values[index]))
+        visibility, code = optional
+        if code is not None and not code.is_integer():
+            raise ValueError
+        return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code))
     except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         raise WeatherProviderError("Weather provider returned an invalid response") from exc
 
@@ -73,7 +85,7 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     query = urlencode({
         "latitude": ",".join(str(point.latitude) for point in points),
         "longitude": ",".join(str(point.longitude) for point in points),
-        "hourly": "wind_speed_10m,rain,showers,snowfall",
+        "hourly": "wind_speed_10m,rain,showers,snowfall,visibility,weather_code",
         "wind_speed_unit": "mph",
         "precipitation_unit": "mm",
         "timezone": "UTC",

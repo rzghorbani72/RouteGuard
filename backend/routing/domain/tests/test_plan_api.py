@@ -46,3 +46,33 @@ class PlanApiTests(SimpleTestCase):
         self.assertIn("rain", data["routes"][0]["checkpoints"][0]["missing_weather"])
         self.assertFalse(data["routes"][0]["eligible"])
         self.assertEqual(len(data["limitations"]), 3)
+
+    def test_known_danger_is_preserved_when_another_measurement_is_missing(self):
+        departure = datetime.fromisoformat(self.body["departure_at"])
+        start, end = RoutePoint(0, 0), RoutePoint(0, 0.1)
+        route = ProviderRoute((start, end), 7, 1200)
+        times = [(departure.replace(minute=0, second=0, microsecond=0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(3)]
+        forecast = {"utc_offset_seconds": 0, "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"}, "hourly": {"time": times, "wind_speed_10m": [55, 55, 55], "rain": [None, None, None], "showers": [0, 0, 0], "snowfall": [0, 0, 0]}}
+        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(forecast for _ in points))
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", return_value=plan):
+            data = self.client.post("/api/routing/plan/", self.body, format="json").json()
+        checkpoint = data["routes"][0]["checkpoints"][0]
+        self.assertEqual(checkpoint["risk"], "no_travel")
+        self.assertEqual(checkpoint["missing_weather"], ["rain"])
+        self.assertFalse(data["routes"][0]["eligible"])
+        self.assertIsNone(data["recommended_route_id"])
+
+    def test_fog_forecast_is_exposed_separately_from_assessment_risk(self):
+        departure = datetime.fromisoformat(self.body["departure_at"])
+        start, end = RoutePoint(0, 0), RoutePoint(0, 0.1)
+        route = ProviderRoute((start, end), 7, 1200)
+        times = [(departure.replace(minute=0, second=0, microsecond=0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(3)]
+        forecast = {"utc_offset_seconds": 0, "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm", "visibility": "m", "weather_code": "wmo code"}, "hourly": {"time": times, "wind_speed_10m": [0, 0, 0], "rain": [0, 0, 0], "showers": [0, 0, 0], "snowfall": [0, 0, 0], "visibility": [100, 100, 100], "weather_code": [45, 45, 45]}}
+        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(forecast for _ in points))
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", return_value=plan):
+            data = self.client.post("/api/routing/plan/", self.body, format="json").json()
+        checkpoint = data["routes"][0]["checkpoints"][0]
+        self.assertEqual(checkpoint["risk"], "low")
+        self.assertEqual(checkpoint["weather"]["weather_code"], 45)
+        self.assertEqual(checkpoint["weather"]["visibility_m"], 100)
+        self.assertEqual(checkpoint["forecast"][0]["weather"]["weather_code"], 45)

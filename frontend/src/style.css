@@ -239,3 +239,4 @@ h1 { font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-weight: 65
 @starting-style { .planning-screen { opacity: 0; } }
 .planning-screen { transition: opacity 180ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .planning-screen { transition: none; } }
+.timeline-visibility { margin-top: .45rem; color: #475569; font-size: .72rem; }.fog-warning, .route-weather-summary .fog-warning { margin: .5rem 0 0; padding: .5rem .65rem; border: 1px solid #e8ba58; border-radius: 6px; background: #fff5d8; color: #704b00; font-size: .75rem; font-weight: 700; }

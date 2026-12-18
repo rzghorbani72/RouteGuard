@@ -32,6 +32,25 @@ class OpenMeteoTests(SimpleTestCase):
         weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
         self.assertEqual(weather.wind_mph, 35)
 
+    def test_includes_optional_visibility_and_fog_without_changing_risk(self):
+        self.data["hourly_units"].update({"visibility": "m", "weather_code": "wmo code"})
+        self.data["hourly"].update({"visibility": [100, 200], "weather_code": [45, 48]})
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertEqual(weather.visibility_m, 100)
+        self.assertEqual(weather.weather_code, 45)
+        self.assertEqual(assess_weather(weather, 0).risk, Risk.LOW)
+        self.data["hourly"]["visibility"][0] = None
+        self.data["hourly"]["weather_code"][0] = None
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertIsNone(weather.visibility_m)
+        self.assertIsNone(weather.weather_code)
+
+    def test_rejects_malformed_visibility_units(self):
+        self.data["hourly_units"]["visibility"] = "ft"
+        self.data["hourly"]["visibility"] = [100, 200]
+        with self.assertRaises(WeatherProviderError):
+            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+
     def test_missing_data_and_outside_forecast_are_not_safe(self):
         self.data["hourly"]["showers"][0] = None
         weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
