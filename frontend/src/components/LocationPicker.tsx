@@ -83,6 +83,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
           type: "raster",
           tiles: [`https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`],
           tileSize: 256,
+          maxzoom: 7,
           attribution: 'Weather radar © <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>',
         });
         const firstRouteLayer = map.getStyle().layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
