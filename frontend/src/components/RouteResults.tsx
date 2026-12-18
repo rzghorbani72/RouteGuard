@@ -32,7 +32,7 @@ function RouteCard({ route, index, recommended, selected, onSelect, hour }: { ro
   const geometryDistance = route.checkpoints.at(-1)?.distance_miles ?? 0;
   const unassessed = Math.max(0, geometryDistance - assessed);
   const portions = [...risks.map((risk) => ({ risk, miles: route.miles_by_risk[risk] ?? 0 })), { risk: "unknown", miles: unassessed }];
-  return <article className="route-card">
+  return <article className={`route-card${selected ? " is-selected" : ""}`}>
     <div className="route-card-top"><div><h3>{text.route} {index + 1}</h3></div>{recommended ? <span className="badge">{text.recommended}</span> : <span className={`route-eligibility ${route.eligible ? "" : "is-ineligible"}`}>{route.eligible ? text.eligible : text.ineligible}</span>}</div>
     <button className="select-route" type="button" aria-pressed={selected} onClick={onSelect}>{selected ? text.selectedRoute : text.showRoute}</button>
     <div className="route-metrics"><div><small>{text.distance}</small><strong>{route.distance_miles.toFixed(1)} <span>{text.miles}</span></strong></div><div><small>{text.duration}</small><strong>{(route.duration_seconds / 3600).toFixed(1)} <span>{text.hours}</span></strong></div><div><small>{text.checkpoints}</small><strong>{route.checkpoints.length}</strong></div></div>

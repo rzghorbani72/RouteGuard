@@ -41,7 +41,10 @@ export function App(): ReactElement {
         load_weight_lb: value("weight"),
         sample_interval_miles: value("interval"),
       }, controller.signal);
-      if (!controller.signal.aborted) setResult(plan);
+      if (!controller.signal.aborted) {
+        setSelectedRoute(plan.recommended_route_id ?? plan.routes[0]?.id ?? null);
+        setResult(plan);
+      }
     } catch (reason: unknown) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : text.unavailable);
     } finally {
@@ -62,7 +65,7 @@ export function App(): ReactElement {
         <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1><p>{text.plannerDescription}</p></div></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
-          <LocationPicker plan={result} selectedRoute={selectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
+          <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
           <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>

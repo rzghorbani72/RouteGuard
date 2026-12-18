@@ -101,7 +101,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
         if (event.key === "Enter") { event.preventDefault(); if (open && results[0]) selectLocation(results[0]); }
         if (event.key === "ArrowDown" && open && results.length) { event.preventDefault(); resultList.current?.querySelector("button")?.focus(); }
         if (event.key === "Escape") { setOpen(false); }
-      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length ? `${target}-search-results` : undefined} autoComplete="off" /></div>
+      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length ? `${target}-search-results` : undefined} autoComplete="off" />{value && <button className="clear-location" type="button" aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`} onClick={() => { setQuery(""); setResults([]); setError(""); setLoading(false); setOpen(false); onClear(); document.getElementById(`${target}-search`)?.focus(); }}><span aria-hidden="true">×</span></button>}</div>
       <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error) : ""}</div>
       {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} className="location-results" aria-label={text.searchResults} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); document.getElementById(`${target}-search`)?.focus(); } }}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
     </div>
@@ -111,7 +111,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   </fieldset>;
 }
 
-export function LocationPicker({ plan, selectedRoute, forecastHour, onLocationsChange, children, actions }: { plan: TripPlan | null; selectedRoute: string | null; forecastHour: number | null; onLocationsChange: () => void; children: ReactNode; actions: ReactNode }): ReactElement {
+export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHour, onLocationsChange, children, actions }: { plan: TripPlan | null; selectedRoute: string | null; onSelectRoute: (id: string) => void; forecastHour: number | null; onLocationsChange: () => void; children: ReactNode; actions: ReactNode }): ReactElement {
   const [origin, setOrigin] = useState<Location | null>(null);
   const [destination, setDestination] = useState<Location | null>(null);
   const [target, setTarget] = useState<Target>("origin");
@@ -120,12 +120,15 @@ export function LocationPicker({ plan, selectedRoute, forecastHour, onLocationsC
   const mapRef = useRef<maplibregl.Map | null>(null);
   const targetRef = useRef<Target>(target);
   const planRef = useRef(plan);
+  const fittedPlan = useRef<TripPlan | null>(null);
+  const selectRouteRef = useRef(onSelectRoute);
   const changeRef = useRef(onLocationsChange);
   const locateSequence = useRef<Record<Target, number>>({ origin: 0, destination: 0 });
   const [locating, setLocating] = useState<Record<Target, boolean>>({ origin: false, destination: false });
   const [locationErrors, setLocationErrors] = useState<Record<Target, string>>({ origin: "", destination: "" });
   const invalidateRef = useRef<(target: Target) => void>(() => {});
   planRef.current = plan;
+  selectRouteRef.current = onSelectRoute;
   changeRef.current = onLocationsChange;
   const markers = useRef<maplibregl.Marker[]>([]);
   targetRef.current = target;
@@ -188,10 +191,15 @@ export function LocationPicker({ plan, selectedRoute, forecastHour, onLocationsC
     map.on("load", () => { if (!disposed) setMapError(false); });
     map.on("click", ({ lngLat, point: screenPoint }) => {
       if (planRef.current) {
-        const layers = planRef.current.routes.map((_, index) => `result-checkpoints-${index}`).filter((id) => map.getLayer(id));
+        const layers = planRef.current.routes.flatMap((_, index) => [`result-checkpoints-${index}`, `result-route-${index}`]).filter((id) => map.getLayer(id));
         if (layers.length) {
-          const feature = map.queryRenderedFeatures(screenPoint, { layers })[0];
-          if (feature && typeof feature.properties.description === "string") new maplibregl.Popup().setLngLat(lngLat).setText(feature.properties.description).addTo(map);
+          const feature = map.queryRenderedFeatures([[screenPoint.x - 8, screenPoint.y - 8], [screenPoint.x + 8, screenPoint.y + 8]], { layers })[0];
+          if (feature) {
+            const match = /^result-(?:checkpoints|route)-(\d+)$/.exec(feature.layer.id);
+            const route = match ? planRef.current.routes[Number(match[1])] : undefined;
+            if (route) selectRouteRef.current(route.id);
+            if (typeof feature.properties.description === "string") new maplibregl.Popup().setLngLat(lngLat).setText(feature.properties.description).addTo(map);
+          }
         }
         return;
       }
@@ -230,7 +238,10 @@ export function LocationPicker({ plan, selectedRoute, forecastHour, onLocationsC
     const map = mapRef.current;
     if (!map || !plan) return;
     let cleanup: (() => void) | undefined;
-    const draw = () => { cleanup = showRoutes(map, plan, selectedRoute, forecastHour); };
+    const draw = () => {
+      cleanup = showRoutes(map, plan, selectedRoute, forecastHour, fittedPlan.current !== plan);
+      fittedPlan.current = plan;
+    };
     if (map.isStyleLoaded()) draw();
     else map.once("load", draw);
     return () => { map.off("load", draw); cleanup?.(); };
@@ -258,8 +269,8 @@ export function LocationPicker({ plan, selectedRoute, forecastHour, onLocationsC
     <div className="trip-input-panel route-input-panel">
       <p className="form-kicker panel-kicker">{text.routeSection}</p>
       <div className="coordinate-grid">
-      <LocationField target="origin" value={origin} locating={locating.origin} locationError={locationErrors.origin} onLocate={() => locate("origin")} onClear={() => { invalidateLocation("origin"); onLocationsChange(); setOrigin(null); }} onSelect={(location) => { invalidateLocation("origin"); onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
-      <LocationField target="destination" value={destination} locating={locating.destination} locationError={locationErrors.destination} onLocate={() => locate("destination")} onClear={() => { invalidateLocation("destination"); onLocationsChange(); setDestination(null); }} onSelect={(location) => { invalidateLocation("destination"); onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="origin" value={origin} locating={locating.origin} locationError={locationErrors.origin} onLocate={() => locate("origin")} onClear={() => { invalidateLocation("origin"); onLocationsChange(); setOrigin(null); setTarget("origin"); }} onSelect={(location) => { invalidateLocation("origin"); onLocationsChange(); setOrigin(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
+      <LocationField target="destination" value={destination} locating={locating.destination} locationError={locationErrors.destination} onLocate={() => locate("destination")} onClear={() => { invalidateLocation("destination"); onLocationsChange(); setDestination(null); setTarget("destination"); }} onSelect={(location) => { invalidateLocation("destination"); onLocationsChange(); setDestination(location); mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 }); }} />
       </div>
     </div>
     <div className="trip-input-panel details-input-panel">{children}</div>

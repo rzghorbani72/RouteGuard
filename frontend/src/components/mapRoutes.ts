@@ -27,22 +27,23 @@ function segments(coordinates: [number, number][], checkpoints: Checkpoint[], ho
     return { type: "Feature" as const, properties: { risk }, geometry: { type: "LineString" as const, coordinates: [[start.longitude, start.latitude], ...middle, [end.longitude, end.latitude]] } };
   });
 }
-export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: string | null, hour: number | null): () => void {
+export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: string | null, hour: number | null, fit: boolean): () => void {
   const bounds = new maplibregl.LngLatBounds();
   const ids: string[] = [];
-  for (const [index, route] of plan.routes.entries()) {
+  const routes = [...plan.routes.entries()].sort((a, b) => Number(a[1].id === selectedId) - Number(b[1].id === selectedId));
+  for (const [index, route] of routes) {
     const lineId = `result-route-${index}`, pointId = `result-checkpoints-${index}`;
     ids.push(lineId, pointId);
     route.geometry.coordinates.forEach((point) => bounds.extend(point));
     const selected = !selectedId || route.id === selectedId;
     map.addSource(lineId, { type: "geojson", data: { type: "FeatureCollection", features: segments(route.geometry.coordinates, route.checkpoints, hour) } });
-    map.addLayer({ id: lineId, type: "line", source: lineId, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": colors, "line-width": selected ? 6 : 3, "line-opacity": selected ? 0.95 : 0.2 } });
+    map.addLayer({ id: lineId, type: "line", source: lineId, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": colors, "line-width": selected ? 7 : 4, "line-opacity": selected ? 1 : 0.5 } });
     map.addSource(pointId, { type: "geojson", data: { type: "FeatureCollection", features: route.checkpoints.map((point) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [point.longitude, point.latitude] },
       properties: { risk: pointRisk(point, hour), description: `${text.route} ${index + 1} · ${hour === null ? text.eta : text.forecastHour}: ${hour === null ? new Date(point.eta).toLocaleString() : `+${hour}h`} · ${text.risk}: ${pointRisk(point, hour)}` },
     })) } });
-    map.addLayer({ id: pointId, type: "circle", source: pointId, paint: { "circle-radius": selected ? 5 : 3, "circle-opacity": selected ? 1 : 0.2, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff", "circle-color": colors } });
+    map.addLayer({ id: pointId, type: "circle", source: pointId, paint: { "circle-radius": selected ? 5 : 3, "circle-opacity": selected ? 1 : 0.5, "circle-stroke-opacity": selected ? 1 : 0.5, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff", "circle-color": colors } });
   }
-  if (!selectedId && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 });
+  if (fit && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 });
   return () => { for (const id of ids.reverse()) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } };
 }
