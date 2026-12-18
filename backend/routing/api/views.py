@@ -45,8 +45,13 @@ class PlanView(APIView):
             )
         except RoutingProviderError:
             return Response({"detail": "The routing provider is unavailable or returned invalid data."}, status=status.HTTP_502_BAD_GATEWAY)
-        except WeatherProviderError:
-            return Response({"detail": "The weather provider is unavailable or returned invalid data."}, status=status.HTTP_502_BAD_GATEWAY)
+        except WeatherProviderError as error:
+            return Response({
+                "detail": "The weather provider is unavailable or returned invalid data.",
+                "code": error.code,
+                "upstream_status": error.upstream_status,
+                "validation_stage": error.validation_stage,
+            }, status=status.HTTP_502_BAD_GATEWAY)
         except ValueError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(plan_data(plan))

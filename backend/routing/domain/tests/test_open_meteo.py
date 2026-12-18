@@ -91,22 +91,25 @@ class OpenMeteoTests(SimpleTestCase):
     def test_fetch_logs_failure_category_without_upstream_url_or_error_text(self):
         point = RoutePoint(41.8, -87.6)
         cases = (
-            (HTTPError("https://example.com/private", 429, "private upstream text", {}, None), "HTTP error: status=429"),
-            (URLError(TimeoutError("private upstream text")), "timeout"),
-            (URLError(OSError("private upstream text")), "network error"),
+            (HTTPError("https://example.com/private", 429, "private upstream text", {}, None), "HTTP error: status=429", "weather_rate_limited", 429),
+            (URLError(TimeoutError("private upstream text")), "timeout", "weather_timeout", None),
+            (URLError(OSError("private upstream text")), "network error", "weather_network_error", None),
         )
-        for error, expected in cases:
+        for error, expected, code, upstream_status in cases:
             with self.subTest(error=type(error).__name__):
                 with patch("routing.providers.open_meteo.urlopen", side_effect=error):
                     with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
-                        with self.assertRaises(WeatherProviderError):
+                        with self.assertRaises(WeatherProviderError) as raised:
                             fetch_forecasts((point,))
+                self.assertEqual(raised.exception.code, code)
+                self.assertEqual(raised.exception.upstream_status, upstream_status)
                 self.assertIn(expected, logs.output[0])
                 self.assertNotIn("private", logs.output[0])
 
     def test_malformed_forecast_logs_validation_stage(self):
         self.data["hourly_units"] = None
         with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
-            with self.assertRaises(WeatherProviderError):
+            with self.assertRaises(WeatherProviderError) as raised:
                 weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertEqual(raised.exception.validation_stage, "required weather units")
         self.assertIn("stage=required weather units", logs.output[0])

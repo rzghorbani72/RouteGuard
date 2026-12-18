@@ -71,7 +71,7 @@ def plan_trip(
         batch = points[start:start + MAX_POINTS]
         results = weather_provider(batch)
         if len(results) != len(batch):
-            raise WeatherProviderError("Weather provider returned an invalid response")
+            raise WeatherProviderError("Weather provider returned an invalid response", validation_stage="forecast batch")
         forecasts.extend(results)
     forecasts_by_point = dict(zip(points, forecasts))
 

@@ -19,6 +19,15 @@ logger = logging.getLogger(__name__)
 class WeatherProviderError(Exception):
     """The weather provider returned an unusable response."""
 
+    def __init__(
+        self, message: str, *, code: str = "weather_invalid_forecast",
+        upstream_status: int | None = None, validation_stage: str | None = None,
+    ):
+        super().__init__(message)
+        self.code = code
+        self.upstream_status = upstream_status
+        self.validation_stage = validation_stage
+
 
 def _measurement(value: object) -> float | None:
     if value is None:
@@ -96,7 +105,7 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code), temperature)
     except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         logger.warning("Open-Meteo forecast validation failed: stage=%s error_type=%s", stage, type(exc).__name__)
-        raise WeatherProviderError("Weather provider returned an invalid response") from exc
+        raise WeatherProviderError("Weather provider returned an invalid response", validation_stage=stage) from exc
 
 
 def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
@@ -121,22 +130,24 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
             data = json.load(response)
     except HTTPError as exc:
         logger.warning("Open-Meteo HTTP error: status=%s points=%s", exc.code, len(points))
-        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+        code = "weather_rate_limited" if exc.code == 429 else "weather_http_error"
+        raise WeatherProviderError("Could not retrieve weather forecasts", code=code, upstream_status=exc.code) from None
     except URLError as exc:
         category = "timeout" if isinstance(exc.reason, TimeoutError) else "network error"
         logger.warning("Open-Meteo %s: error_type=%s points=%s", category, type(exc.reason).__name__, len(points))
-        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+        code = "weather_timeout" if isinstance(exc.reason, TimeoutError) else "weather_network_error"
+        raise WeatherProviderError("Could not retrieve weather forecasts", code=code) from None
     except TimeoutError:
         logger.warning("Open-Meteo timeout: points=%s", len(points))
-        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+        raise WeatherProviderError("Could not retrieve weather forecasts", code="weather_timeout") from None
     except OSError as exc:
         logger.warning("Open-Meteo network error: error_type=%s points=%s", type(exc).__name__, len(points))
-        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+        raise WeatherProviderError("Could not retrieve weather forecasts", code="weather_network_error") from None
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         logger.warning("Open-Meteo invalid JSON: error_type=%s points=%s", type(exc).__name__, len(points))
-        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+        raise WeatherProviderError("Could not retrieve weather forecasts", code="weather_invalid_json") from None
     forecasts = data if isinstance(data, list) else [data]
     if len(forecasts) != len(points) or any(not isinstance(item, dict) for item in forecasts):
         logger.warning("Open-Meteo invalid forecast batch: requested=%s received=%s", len(points), len(forecasts))
-        raise WeatherProviderError("Weather provider returned an invalid response")
+        raise WeatherProviderError("Weather provider returned an invalid response", validation_stage="forecast batch")
     return tuple(forecasts)
