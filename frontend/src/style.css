@@ -152,3 +152,44 @@ h1 { font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-weight: 65
 .location-results button { margin: 0; padding: .5rem .65rem; background: transparent; border-radius: 4px; font-size: .82rem; line-height: 1.25; }
 .location-results button:hover, .location-results button:focus-visible { background: #eaf2e9; }
 .location-results li + li { border-top: 1px solid #edf2ec; }
+
+/* Map-first directions workspace. */
+:root { font-family: Arial, sans-serif; color: #202124; background: #e8eaed; }
+.app-shell { width: min(410px, 100%); max-width: none; margin: 0; padding: 0 0 2rem; background: #fff; min-height: 100vh; box-shadow: 2px 0 10px #0002; }
+.site-header { min-height: 68px; padding: 0 24px; border-bottom: 1px solid #e8eaed; }
+.brand { color: #3c4043; gap: .65rem; }.brand-mark { width: 36px; height: 36px; border-radius: 50%; color: #1a73e8; background: #e8f0fe; }.brand-mark svg { width: 24px; height: 24px; }.brand-copy strong { font-size: 1.15rem; letter-spacing: -.025em; }.brand-copy small, .header-note { display: none; }
+.planner-card, .results-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; padding: 22px 24px; }
+.section-heading { padding: 0 0 16px; border: 0; }.section-heading h1 { font: 400 1.45rem/1.2 Arial, sans-serif; letter-spacing: 0; color: #202124; margin: 0 0 7px; }.section-heading p:last-child { color: #5f6368; font-size: .85rem; }
+.route-notice { margin: 0 0 20px; border: 1px solid #f1dfaa; background: #fef7e0; color: #654d13; border-radius: 8px; }
+.trip-input-grid { display: block; margin: 0; }.trip-input-panel { border: 0; border-radius: 0; background: transparent; padding: 0; }.trip-input-panel .panel-kicker { margin: 0 0 12px; }.form-kicker, .section-kicker { color: #5f6368; letter-spacing: .04em; font-size: .7rem; }
+.trip-input-panel .coordinate-grid { gap: 10px; }.location-field { border: 0; border-radius: 0; padding: 0; background: transparent; }.location-field legend { color: #3c4043; font-size: .76rem; padding: 0; margin-bottom: 6px; }.location-symbol { background: #e8f0fe; color: #1967d2; border: 0; border-radius: 50%; }.location-status { color: #5f6368; margin: .25rem 0 0; font-size: .7rem; }.current-location { color: #1a73e8; margin: .35rem 0; }.current-location:hover { color: #174ea6; }
+.search-row input, .fields input, .fields select { border: 1px solid #dadce0; border-radius: 6px; min-height: 44px; color: #202124; }.search-row input:focus, .fields input:focus, .fields select:focus { border-color: #1a73e8; }.search-row input::placeholder { color: #70757a; }.location-results button:hover, .location-results button:focus-visible { background: #e8f0fe; }
+.details-input-panel { margin-top: 20px; padding-top: 18px; border-top: 1px solid #e8eaed; }.trip-input-panel .trip-details-heading > p:last-child { color: #5f6368; }.fields label { color: #3c4043; }.form-footer { border: 0; margin-top: 18px; padding: 0; }.form-footer p { color: #5f6368; }.primary-button { width: 100%; background: #1a73e8; border-radius: 24px; text-align: center; }.primary-button:hover { background: #185abc; }.primary-button:active { transform: scale(.99); }
+.route-map { position: fixed; z-index: 0; top: 0; left: min(410px, 100%); width: calc(100% - 410px); height: 100vh; min-height: 0; border: 0; border-radius: 0; background: #e8eaed; }
+.map-heading { position: fixed; z-index: 2; top: 16px; left: 426px; margin: 0; }.map-heading > div:first-child { display: none; }.map-target { background: #fff; box-shadow: 0 2px 8px #0003; border-radius: 8px; }.map-target button { color: #5f6368; }.map-target button[aria-pressed="true"] { color: #1967d2; background: #e8f0fe; box-shadow: none; }
+.map-caption { color: #5f6368; margin-top: 15px; }.map-caption a { color: #1a73e8; }.map-risk-legend { color: #5f6368; }.results-card { border-top: 1px solid #e8eaed; }.results-heading { margin-bottom: 15px; }.results-heading h2 { font: 400 1.3rem/1.3 Arial, sans-serif; letter-spacing: 0; color: #202124; }.results-heading p:last-child { color: #5f6368; font-size: .8rem; }.result-count { background: #e8f0fe; color: #1967d2; }.route-grid { grid-template-columns: minmax(0, 1fr); }.route-grid .route-card { border: 1px solid #dadce0; border-radius: 8px; padding: 15px; }.route-metrics { gap: 1rem; }.route-metrics strong { color: #202124; }.route-metrics small, .weather-grid small { color: #5f6368; }.checkpoint-details summary { color: #1967d2; }.checkpoint-card { background: #f8f9fa; border-color: #e8eaed; }.risk-breakdown { color: #5f6368; }.risk-breakdown strong { color: #202124; }
+:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+@media (max-width: 700px) { .app-shell { width: 100%; margin-top: 42vh; min-height: 58vh; padding: 0 0 2rem; box-shadow: none; }.site-header { min-height: 58px; }.route-map { top: 0; left: 0; width: 100%; height: 42vh; min-height: 0; }.map-heading { top: 10px; left: 10px; right: 60px; }.map-target { width: auto; }.map-target button { flex: initial; }.planner-card, .results-card { padding: 20px; }.trip-input-panel { padding: 0; }.details-input-panel { padding-top: 18px; }.form-footer { width: 100%; }.map-caption { line-height: 1.4; } }
+
+/* Keep the directions panel compact without shrinking its touch targets. */
+.site-header { min-height: 54px; }
+.planner-card, .results-card { padding: 14px 20px; }
+.section-heading { padding-bottom: 10px; }
+.section-heading h1 { margin-bottom: 3px; }
+.route-notice { margin-bottom: 12px; padding: .55rem .7rem; }
+.trip-input-panel .panel-kicker { margin-bottom: 7px; }
+.trip-input-panel .coordinate-grid { gap: 5px; }
+.location-field legend { margin-bottom: 3px; }
+.current-location { margin: .15rem 0; padding: .15rem 0; }
+.location-status { margin-top: 0; }
+.details-input-panel { margin-top: 12px; padding-top: 10px; }
+.trip-input-panel .trip-details-heading > p:last-child { margin-bottom: .6rem; }
+.trip-input-panel .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.trip-input-panel .fields label:first-child { grid-column: 1 / -1; }
+.search-row input, .fields input, .fields select { padding: .55rem .7rem; }
+.form-footer { margin-top: 10px; gap: .55rem; }
+.primary-button { padding: .7rem 1rem; }
+.map-caption { margin-top: 8px; padding-top: 0; }
+.results-heading { margin-bottom: 10px; }
+.route-metrics { padding: .7rem 0; margin: .6rem 0; }
+@media (max-width: 700px) { .site-header { min-height: 54px; }.planner-card, .results-card { padding: 14px 16px; }.details-input-panel { padding-top: 10px; } }

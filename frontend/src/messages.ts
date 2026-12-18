@@ -19,6 +19,7 @@ export const messages = {
     mapHint: "Click the map to set your origin and destination.",
     privacyNote: "Your route assessment uses your departure time and cargo weight.",
     tripDetails: "Trip details",
+    directions: "Directions",
     origin: "Origin",
     destination: "Destination",
     originMarker: "A",

@@ -54,16 +54,8 @@ export function App(): ReactElement {
         </a>
         <span className="header-note"><span aria-hidden="true">✳</span> {text.brandTagline}</span>
       </header>
-      <div className="hero">
-        <div><p className="eyebrow"><span aria-hidden="true">✳</span> {text.eyebrow}</p><h1>{text.heroTitle}</h1><p className="hero-description">{text.heroDescription}</p></div>
-        <div className="hero-instrument" aria-hidden="true">
-          <div className="instrument-top"><span>{text.heroRoute}</span><span>↗</span></div>
-          <svg className="instrument-art" viewBox="0 0 310 120" fill="none"><path d="M4 96C52 96 53 24 110 24s57 68 111 68c38 0 48-47 85-47" stroke="currentColor" strokeOpacity=".23" strokeWidth="1" strokeDasharray="4 6"/><path d="M4 96C52 96 53 24 110 24s57 68 111 68c38 0 48-47 85-47" stroke="currentColor" strokeWidth="2.5" strokeDasharray="170 600"/><circle cx="110" cy="24" r="6" fill="currentColor"/><circle cx="221" cy="92" r="6" fill="currentColor"/><circle cx="306" cy="45" r="5" fill="currentColor"/></svg>
-          <div className="instrument-bottom"><span>{text.heroWeather}</span><span>01 — 03</span></div>
-        </div>
-      </div>
       <section className="planner-card" aria-labelledby="trip-heading">
-        <div className="section-heading"><div><p className="section-kicker">{text.plannerLabel}</p><h2 id="trip-heading">{text.tripDetails}</h2><p>{text.plannerDescription}</p></div><span className="section-index" aria-hidden="true">01 — 03</span></div>
+        <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1><p>{text.plannerDescription}</p></div></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
           <LocationPicker plan={result} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
