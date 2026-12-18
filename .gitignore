@@ -16,3 +16,7 @@ dist/
 /.aws/
 /.routeguard-local/
 /AGENTS.md
+
+# Playwright artifacts
+/frontend/test-results/
+/frontend/playwright-report/

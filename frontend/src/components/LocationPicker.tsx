@@ -63,7 +63,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     const requests: Partial<Record<Target, AbortController>> = {};
     let map: maplibregl.Map;
     try {
-      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/liberty", center: [-98.5, 39.8], zoom: 3 });
+      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/bright", center: [-98.5, 39.8], zoom: 3 });
     } catch {
       setMapError(true);
       return;

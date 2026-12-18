@@ -35,6 +35,20 @@ Open the address printed by Vite. Its development server forwards `/api/` reques
 
 Run `npm run build` from `frontend/` to type-check and build React. Run `DJANGO_DEBUG=1 .venv/bin/python backend/manage.py check` from the repository root to check Django.
 
+## End-to-end tests
+
+After installing the backend dependencies and running `npm ci` in `frontend/`, install the Playwright browser once and run the suite:
+
+```sh
+cd frontend
+npx playwright install chromium
+npm run test:e2e
+```
+
+The suite starts isolated Django and Vite servers on ports 18000 and 15173. It runs the real API validation, checkpoint, weather-risk, and recommendation code against synthetic routing and forecast fixtures. Place search and map style are also replaced with local browser fixtures. No provider key is needed, and these tests do not verify live provider responses, live radar, or the real map tiles. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a compatible Chrome/Chromium executable if using an existing browser instead of Playwright's browser.
+
+The tests cover three route options, selected routes and map checkpoints, weather at checkpoint ETAs, wind/load limits, all three sampling intervals, the 0–48-hour checkpoint forecast controls, missing weather, No Travel, a provider error, fewer alternatives, validation, keyboard selection, navigation links, and a narrow viewport. The corridor forecast heatmap scenario is marked as an expected gap because that requirement is not implemented. Synthetic results are for testing and must not be presented as live weather in the walkthrough.
+
 ## Routing provider check
 
 The GraphHopper adapter requests up to three ordinary **car** routes; these are not verified truck-legal routes. To test the Chicago-to-Detroit example, obtain a [GraphHopper API key](https://www.graphhopper.com/) and set it in your shell without putting it in a tracked file:
@@ -66,4 +80,4 @@ Weather data is provided by [Open-Meteo](https://open-meteo.com/); review its cu
 
 Checkpoint details also display forecast air temperature and visibility and flag fog weather codes. Freezing air is an advisory, not a road-surface or black-ice assessment. Forecast visibility of a quarter mile or less is highlighted separately, consistent with the [National Weather Service description of dense fog or smoke](https://www.weather.gov/mfl/visibility). These are advisory indicators, not official alerts, and do not change the assessment's wind, rain, and snow risk categories or recommendation. Forecasts can be missing or differ between providers; the app does not fetch official weather alerts or assess wind gusts.
 
-The route map uses [MapLibre GL JS](https://maplibre.org/) and the [OpenFreeMap](https://openfreemap.org/) Positron style. Route segments are colored by the higher risk of their endpoint checkpoints; segments with incomplete weather are unassessed. Select a route to emphasize it and inspect checkpoints. The 0–48-hour slider shows forecast snapshots at the checkpoint locations relative to departure; arrival-time weather and recommendation remain separate. Map tiles require network access. A weather heatmap across the wider trip corridor is not implemented yet.
+The route map uses [MapLibre GL JS](https://maplibre.org/) and the colorful [OpenFreeMap](https://openfreemap.org/) Bright style. Route segments are colored by the higher risk of their endpoint checkpoints; segments with incomplete weather are unassessed. Select a route to emphasize it and inspect checkpoints. The 0–48-hour slider shows forecast snapshots at the checkpoint locations relative to departure; arrival-time weather and recommendation remain separate. Map tiles require network access. A weather heatmap across the wider trip corridor is not implemented yet.
