@@ -80,7 +80,7 @@ export function App(): ReactElement {
         <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1></div></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
-          <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
+          <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <div role="alert" className="sidebar-alert"><span className="sidebar-alert-icon" aria-hidden="true">!</span><p>{error}</p></div>}</>}>
           <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /><small>{text.browserTimeZone}: {Intl.DateTimeFormat().resolvedOptions().timeZone || text.unknownTimeZone}</small></label>

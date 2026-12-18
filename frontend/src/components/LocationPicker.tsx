@@ -115,11 +115,11 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
         if (event.key === "Enter" && open && results.length && !value) { event.preventDefault(); selectLocation(results[activeIndex >= 0 ? activeIndex : 0]); }
         if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
       }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length && !value ? `${target}-search-results` : undefined} autoComplete="off" />{value && <button className="clear-location" type="button" aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`} onClick={() => { setQuery(""); setResults([]); setActiveIndex(-1); setError(""); setLoading(false); setOpen(false); onClear(); document.getElementById(`${target}-search`)?.focus(); }}><span aria-hidden="true">×</span></button>}</div>
-      <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error) : ""}</div>
+      <div id={`${target}-search-status`} role="status" className={`search-status${error && !loading ? " is-error" : ""}`}>{open && !value ? (loading ? text.searching : error) : ""}</div>
       {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} role="listbox" className="location-results" aria-label={text.searchResults}>{results.map((location, index) => <li id={`${target}-option-${index}`} role="option" aria-selected={index === activeIndex} data-option-index={index} key={`${location.latitude}-${location.longitude}-${index}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(index)} onClick={() => selectLocation(location)}>{location.label}</li>)}</ul>}
     </div>
     <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
-    {locationError && <p className="location-error" role="alert">{locationError}</p>}
+    {locationError && <div className="sidebar-alert location-error" role="alert"><span className="sidebar-alert-icon" aria-hidden="true">!</span><p>{locationError}</p></div>}
     <p className="sr-only" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label}` : text.noLocation}</p>
   </fieldset>;
 }
@@ -311,7 +311,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
     {actions}
     <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => { onLocationsChange(); setTarget("origin"); }}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => { onLocationsChange(); setTarget("destination"); }}>{text.pickDestination}</button></div></div>
-    {mapError && <p role="alert">{text.pickerMapError}</p>}
+    {mapError && <div className="sidebar-alert map-error" role="alert"><span className="sidebar-alert-icon" aria-hidden="true">!</span><p>{text.pickerMapError}</p></div>}
     <div className="route-map" ref={container} aria-label={text.pickerMapLabel} />
     {plan && <div className="map-risk-legend" aria-label={text.mapRiskLegend}><strong>{text.mapRiskLegend}</strong>{mapRisks.map(({ label, color }, index) => <span key={label}><i style={{ color }} aria-hidden="true">{["●", "◆", "▲", "!", "✕", "?"][index]}</i>{label}</span>)}</div>}
     <div className="map-caption"><span>{plan ? text.mapHelp : text.pickHelp}</span><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.geocodingAttribution} ↗</a></div>
