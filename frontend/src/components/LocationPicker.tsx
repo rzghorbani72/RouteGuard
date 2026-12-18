@@ -14,6 +14,13 @@ const mapRisks = [
   { label: text.riskLabels.no_travel, color: "#641c35" },
   { label: text.missingWeather, color: "#66757c" },
 ];
+function parseRadarPath(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || !("radar" in value)) return null;
+  const radar: unknown = value.radar;
+  if (typeof radar !== "object" || radar === null || !("past" in radar) || !Array.isArray(radar.past)) return null;
+  const frame: unknown = radar.past.at(-1);
+  return typeof frame === "object" && frame !== null && "path" in frame && typeof frame.path === "string" && frame.path.startsWith("/v2/radar/") ? frame.path : null;
+}
 type Target = "origin" | "destination";
 type Location = Point & { label: string };
 
@@ -184,7 +191,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     const requests: Partial<Record<Target, AbortController>> = {};
     let map: maplibregl.Map;
     try {
-      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/positron", center: [-98.5, 39.8], zoom: 3 });
+      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/liberty", center: [-98.5, 39.8], zoom: 3 });
     } catch {
       setMapError(true);
       return;
@@ -195,6 +202,21 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
     map.on("load", () => { if (!disposed) setMapError(false); });
+    void fetch("https://api.rainviewer.com/public/weather-maps.json")
+      .then(async (response) => {
+        if (!response.ok) return;
+        const path = parseRadarPath(await response.json());
+        if (!path || disposed || !map.isStyleLoaded()) return;
+        map.addSource("weather-radar", {
+          type: "raster",
+          tiles: [`https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`],
+          tileSize: 256,
+          attribution: 'Weather radar © <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>',
+        });
+        const firstRouteLayer = map.getStyle().layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
+        map.addLayer({ id: "weather-radar", type: "raster", source: "weather-radar", paint: { "raster-opacity": 0.58 } }, firstRouteLayer);
+      })
+      .catch(() => undefined);
     map.on("click", ({ lngLat, point: screenPoint }) => {
       if (planRef.current) {
         const layers = planRef.current.routes.flatMap((_, index) => [`result-checkpoints-${index}`, `result-route-${index}`]).filter((id) => map.getLayer(id));
