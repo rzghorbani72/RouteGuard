@@ -253,3 +253,55 @@ h1 { font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; font-weight: 65
 .location-error { font-size: .75rem; }
 .search-status.is-error { border-color: #f1c5c2; background: #fff5f4; color: #8d2925; }
 .map-error { margin: .4rem 0; }
+
+/* Planner sidebar: clearer grouping with map-blue reserved for actions. */
+.planner-card { padding: 18px 22px; }
+.section-heading { padding-bottom: 13px; }
+.section-heading h1 { color: #172b45; font-size: 1.55rem; font-weight: 650; letter-spacing: -.035em; }
+.route-notice { align-items: center; gap: .55rem; margin: 0 0 16px; padding: .6rem .7rem; border: 1px solid #d6e4f8; border-radius: 8px; background: #f4f8ff; color: #425b79; font-size: .73rem; }
+.route-notice > span { display: grid; flex: 0 0 20px; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #e2edff; color: #2464bd; font-size: .8rem; }
+.trip-input-panel .panel-kicker { color: #6a788b; font-size: .66rem; letter-spacing: .1em; }
+.trip-input-panel .coordinate-grid { gap: 8px; }
+.location-field { position: relative; }
+.location-field legend { font-size: .78rem; font-weight: 650; }
+.location-symbol { width: 1.4rem; height: 1.4rem; margin-right: .4rem; background: #eaf2ff; color: #2464bd; font-size: .65rem; }
+.search-row input { border-radius: 8px; }
+.current-location { margin: .1rem 0 .1rem 1.85rem; font-size: .73rem; }
+.details-input-panel { margin-top: 12px; padding-top: 13px; }
+.trip-input-panel .fields { gap: .65rem; }
+.fields label { gap: .3rem; font-size: .73rem; }
+.fields input, .fields select { border-radius: 8px; }
+.fields label small { line-height: 1.35; }
+.primary-button { box-shadow: 0 2px 5px #1a73e826; transition: background-color 160ms ease, transform 160ms cubic-bezier(.23, 1, .32, 1), box-shadow 160ms ease; }
+.primary-button:hover { box-shadow: 0 4px 10px #1a73e833; }
+.primary-button:active { transform: scale(.985); }
+.sidebar-alert { box-shadow: 0 2px 8px #76261c0a; }
+
+/* Loading route: one-way trip, fade at destination, then reappear at origin. */
+.planning-screen { width: min(410px, calc(100vw - 28px)); padding: 1.35rem 1.4rem 1.2rem; border-radius: 18px; box-shadow: 0 18px 55px #18365b2b; }
+.planning-title { display: inline-flex; margin: 0 0 .75rem; padding: .3rem .6rem; border-radius: 999px; background: #edf4ff; color: #2867bd; letter-spacing: .08em; }
+.planning-trip { font-size: 1.12rem; font-weight: 650; }
+.planning-road { container-type: inline-size; height: 3px; margin: 2rem 12px 1.8rem; border-radius: 99px; background: repeating-linear-gradient(to right, #a9c5ed 0 8px, #dce8f8 8px 14px); }
+.planning-road::before { position: absolute; inset: -5px 0; content: ""; border-top: 1px solid #e6eef9; border-bottom: 1px solid #e6eef9; }
+.planning-truck { left: 0; bottom: -1px; margin-left: 0; transform: translateX(-50%); animation: planning-drive 3.2s linear infinite; }
+@keyframes planning-drive {
+  0%, 7% { opacity: 0; transform: translateX(-50%); }
+  13% { opacity: 1; transform: translateX(-50%); }
+  82% { opacity: 1; transform: translateX(calc(100cqw - 50%)); }
+  92%, 100% { opacity: 0; transform: translateX(calc(100cqw - 50%)); }
+}
+.planning-status { font-size: .88rem; font-weight: 650; }
+.planning-explanation { max-width: 34ch; margin: .35rem auto 0; color: #65758b; font-size: .74rem; line-height: 1.45; }
+.planning-cancel { margin-top: .9rem; border: 1px solid #d8e5f7; border-radius: 8px; background: #f3f7fd; transition: background-color 150ms ease, transform 150ms cubic-bezier(.23, 1, .32, 1); }
+.planning-cancel:hover { background: #e7f0ff; }
+.planning-cancel:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) {
+  .planning-truck { left: 0; opacity: 1; transform: translateX(-50%); animation: none; }
+  .primary-button, .planning-cancel { transition: none; }
+}
+@media (max-width: 700px) {
+  .planner-card { padding: 14px 16px; }
+  .section-heading { padding-bottom: 10px; }
+  .section-heading h1 { font-size: 1.35rem; }
+  .planning-screen { padding: 1.15rem; }
+}
