@@ -1,9 +1,10 @@
 """Request and normalize Open-Meteo hourly forecasts for route checkpoints."""
 
 import json
+import logging
 from datetime import datetime, timezone
 from math import isfinite
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -12,6 +13,7 @@ from routing.domain.risk import Weather
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 MAX_POINTS = 100
+logger = logging.getLogger(__name__)
 
 
 class WeatherProviderError(Exception):
@@ -31,18 +33,26 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
     if eta.tzinfo is None or eta.utcoffset() is None:
         raise ValueError("ETA must include a timezone")
     missing = Weather(None, None, None)
+    stage = "forecast metadata"
     try:
         if not isinstance(data, dict) or data["utc_offset_seconds"] != 0:
             raise ValueError
         units = data["hourly_units"]
+        stage = "required weather units"
+        if not isinstance(units, dict):
+            raise ValueError
         expected = {"wind_speed_10m": ("mph", "mp/h"), "rain": ("mm",), "showers": ("mm",), "snowfall": ("cm",)}
         if any(units.get(name) not in accepted for name, accepted in expected.items()):
             raise ValueError
+        stage = "hourly series"
         hourly = data["hourly"]
+        if not isinstance(hourly, dict):
+            raise ValueError
         times = hourly["time"]
         fields = [hourly[name] for name in expected]
         if not isinstance(times, list) or not times or any(not isinstance(field, list) or len(field) != len(times) for field in fields):
             raise ValueError
+        stage = "hourly timestamps"
         parsed_times = [datetime.fromisoformat(value) for value in times]
         if any(time.tzinfo is not None for time in parsed_times):
             raise ValueError
@@ -56,10 +66,12 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         if instant < timestamps[0] or instant > timestamps[-1]:
             return missing
         index = next(i for i, time in enumerate(timestamps) if time >= instant)
+        stage = "required weather measurements"
         wind, rain, showers, snow = (_measurement(field[index]) for field in fields)
         total_rain = None if rain is None or showers is None else (rain + showers) / 25.4
         optional = []
         for name, accepted_units in (("visibility", ("m",)), ("weather_code", ("wmo code",))):
+            stage = name
             values = hourly.get(name)
             if values is None:
                 optional.append(None)
@@ -70,6 +82,7 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         visibility, code = optional
         if code is not None and not code.is_integer():
             raise ValueError
+        stage = "temperature_2m"
         temperatures = hourly.get("temperature_2m")
         temperature = None
         if temperatures is not None:
@@ -82,6 +95,7 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
                 temperature = float(temperature)
         return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code), temperature)
     except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
+        logger.warning("Open-Meteo forecast validation failed: stage=%s error_type=%s", stage, type(exc).__name__)
         raise WeatherProviderError("Weather provider returned an invalid response") from exc
 
 
@@ -105,9 +119,24 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     try:
         with urlopen(f"{FORECAST_URL}?{query}", timeout=15) as response:
             data = json.load(response)
-    except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+    except HTTPError as exc:
+        logger.warning("Open-Meteo HTTP error: status=%s points=%s", exc.code, len(points))
+        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+    except URLError as exc:
+        category = "timeout" if isinstance(exc.reason, TimeoutError) else "network error"
+        logger.warning("Open-Meteo %s: error_type=%s points=%s", category, type(exc.reason).__name__, len(points))
+        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+    except TimeoutError:
+        logger.warning("Open-Meteo timeout: points=%s", len(points))
+        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+    except OSError as exc:
+        logger.warning("Open-Meteo network error: error_type=%s points=%s", type(exc).__name__, len(points))
+        raise WeatherProviderError("Could not retrieve weather forecasts") from None
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        logger.warning("Open-Meteo invalid JSON: error_type=%s points=%s", type(exc).__name__, len(points))
         raise WeatherProviderError("Could not retrieve weather forecasts") from None
     forecasts = data if isinstance(data, list) else [data]
     if len(forecasts) != len(points) or any(not isinstance(item, dict) for item in forecasts):
+        logger.warning("Open-Meteo invalid forecast batch: requested=%s received=%s", len(points), len(forecasts))
         raise WeatherProviderError("Weather provider returned an invalid response")
     return tuple(forecasts)

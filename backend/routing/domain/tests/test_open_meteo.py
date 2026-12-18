@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 from io import BytesIO
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 from django.test import SimpleTestCase
 
@@ -86,3 +87,26 @@ class OpenMeteoTests(SimpleTestCase):
             self.assertEqual(len(fetch_forecasts((point, point))), 2)
         with self.assertRaises(ValueError):
             fetch_forecasts(())
+
+    def test_fetch_logs_failure_category_without_upstream_url_or_error_text(self):
+        point = RoutePoint(41.8, -87.6)
+        cases = (
+            (HTTPError("https://example.com/private", 429, "private upstream text", {}, None), "HTTP error: status=429"),
+            (URLError(TimeoutError("private upstream text")), "timeout"),
+            (URLError(OSError("private upstream text")), "network error"),
+        )
+        for error, expected in cases:
+            with self.subTest(error=type(error).__name__):
+                with patch("routing.providers.open_meteo.urlopen", side_effect=error):
+                    with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
+                        with self.assertRaises(WeatherProviderError):
+                            fetch_forecasts((point,))
+                self.assertIn(expected, logs.output[0])
+                self.assertNotIn("private", logs.output[0])
+
+    def test_malformed_forecast_logs_validation_stage(self):
+        self.data["hourly_units"] = None
+        with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
+            with self.assertRaises(WeatherProviderError):
+                weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertIn("stage=required weather units", logs.output[0])

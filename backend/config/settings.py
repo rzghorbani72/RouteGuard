@@ -37,3 +37,17 @@ DATABASES = {
     },
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "provider": {"format": "%(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "provider_console": {"class": "logging.StreamHandler", "formatter": "provider"},
+    },
+    "loggers": {
+        "routing": {"handlers": ["provider_console"], "level": "WARNING", "propagate": False},
+    },
+}
