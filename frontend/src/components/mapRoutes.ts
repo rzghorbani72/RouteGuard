@@ -1,6 +1,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { Checkpoint, TripPlan } from "../api/plan";
 import { messages } from "../messages";
+import { weatherSymbols } from "./weatherSymbols";
 
 const text = messages.en;
 const levels = ["low", "moderate", "high", "severe", "no_travel"];
@@ -28,19 +29,16 @@ function weatherIcon(point: Checkpoint, hour: number | null): string {
   return "none";
 }
 function ensureWeatherIcons(map: maplibregl.Map): void {
-  for (const [name, symbol] of Object.entries({ visibility: "!", fog: "≡", rain: "●", snow: "✳", wind: "≋", none: "−", unknown: "?" })) {
+  for (const [name, paths] of Object.entries(weatherSymbols)) {
     const id = `weather-icon-${name}`;
     if (map.hasImage(id)) continue;
     const canvas = document.createElement("canvas");
     canvas.width = 32; canvas.height = 32;
     const context = canvas.getContext("2d");
     if (!context) continue;
-    context.fillStyle = "#fff";
-    context.font = "bold 24px sans-serif";
-    context.textAlign = "center"; context.textBaseline = "middle";
-    if (name === "rain") {
-      context.beginPath(); context.moveTo(16, 5); context.bezierCurveTo(13, 10, 9, 15, 9, 19); context.arc(16, 19, 7, Math.PI, 0, true); context.bezierCurveTo(23, 15, 19, 10, 16, 5); context.fill();
-    } else context.fillText(symbol, 16, 16);
+    context.scale(32 / 24, 32 / 24);
+    context.strokeStyle = "#fff"; context.lineWidth = 2; context.lineCap = "round"; context.lineJoin = "round";
+    for (const path of paths) context.stroke(new Path2D(path));
     map.addImage(id, context.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
   }
 }

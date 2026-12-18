@@ -1,8 +1,19 @@
 import type { Checkpoint, Route, TripPlan } from "../api/plan";
 import { messages } from "../messages";
+import { weatherSymbols, type WeatherSymbol } from "./weatherSymbols";
 
 const text = messages.en;
 const risks = ["low", "moderate", "high", "severe", "no_travel"] as const;
+const markerLegend: { icon: WeatherSymbol; label: string }[] = [
+  { icon: "visibility", label: text.markerVisibility }, { icon: "fog", label: text.markerFog },
+  { icon: "rain", label: text.markerRain }, { icon: "snow", label: text.markerSnow },
+  { icon: "wind", label: text.markerWind }, { icon: "none", label: text.markerNone },
+  { icon: "unknown", label: text.markerUnknown },
+];
+
+function MarkerLegend() {
+  return <div className="weather-symbols"><strong>{text.weatherMarkerLegend}</strong><ul>{markerLegend.map(({ icon, label }) => <li key={icon}><span className="weather-symbol-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{weatherSymbols[icon].map((path) => <path key={path} d={path} />)}</svg></span><span>{label}</span></li>)}</ul><p>{text.markerColorNote}</p></div>;
+}
 
 function riskName(risk: string): string {
   const labels: Record<string, string> = text.riskLabels;
@@ -48,7 +59,7 @@ function RouteCard({ route, index, recommended, selected, onSelect, hour }: { ro
   return <article className={`route-card${selected ? " is-selected" : ""}`}>
     <div className="route-card-top"><div><h3>{text.route} {index + 1}</h3></div>{recommended ? <span className="badge">{text.recommended}</span> : <span className={`route-eligibility ${route.eligible ? "" : "is-ineligible"}`}>{route.eligible ? text.eligible : text.ineligible}</span>}</div>
     <button className="select-route" type="button" aria-pressed={selected} onClick={onSelect}>{selected ? text.selectedRoute : text.showRoute}</button>
-    {selected && <div className="route-weather-summary"><strong>{text.checkpointHighestRisk}: <span className={`risk-pill risk-${highest ?? "unknown"}`}>{riskName(highest ?? "unknown")}</span></strong>{missing && <p>{text.checkpointRiskUnavailable}</p>}{lowVisibility && <p className="fog-warning">{text.lowVisibilityForecast}</p>}{fog && <p className="fog-warning">{text.fogForecast}</p>}{visibilityMissing && <p>{text.visibilityUnavailable}</p>}<p>{text.weatherMarkerLegend}</p></div>}
+    {selected && <div className="route-weather-summary"><strong>{text.checkpointHighestRisk}: <span className={`risk-pill risk-${highest ?? "unknown"}`}>{riskName(highest ?? "unknown")}</span></strong>{missing && <p>{text.checkpointRiskUnavailable}</p>}{lowVisibility && <p className="fog-warning">{text.lowVisibilityForecast}</p>}{fog && <p className="fog-warning">{text.fogForecast}</p>}{visibilityMissing && <p>{text.visibilityUnavailable}</p>}<MarkerLegend /></div>}
     <div className="route-metrics"><div><small>{text.distance}</small><strong>{route.distance_miles.toFixed(1)} <span>{text.miles}</span></strong></div><div><small>{text.duration}</small><strong>{(route.duration_seconds / 3600).toFixed(1)} <span>{text.hours}</span></strong></div><div><small>{text.checkpoints}</small><strong>{route.checkpoints.length}</strong></div></div>
     <div className="exposure-header"><h4>{text.riskMiles}</h4><span>{text.arrivalRiskSummary}</span></div>
     <div className="risk-bar" aria-hidden="true">{portions.map(({ risk, miles }) => <span key={risk} className={`risk-bg-${risk}`} style={{ width: `${geometryDistance ? miles / geometryDistance * 100 : 0}%` }} />)}</div>
