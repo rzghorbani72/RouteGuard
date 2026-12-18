@@ -16,12 +16,13 @@ function measurement(value: number | null, unit: string): string {
 function CheckpointRow({ point, index, last, hour }: { point: Checkpoint; index: number; last: boolean; hour: number | null }) {
   const data = hour === null ? point : point.forecast[hour];
   const risk = data.missing_weather.length ? "unknown" : data.risk ?? "unknown";
-  return <tr>
-    <th scope="row"><strong>{index === 0 ? text.checkpointStart : last ? text.checkpointEnd : `${text.checkpointNumber} ${index + 1}`}</strong><span>{point.distance_miles.toFixed(1)} {text.miles}</span></th>
-    <td><time dateTime={point.eta}>{new Date(point.eta).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time></td>
-    <td><span className="checkpoint-weather">{text.wind}: {measurement(data.weather.wind_mph, "mph")}</span><span className="checkpoint-weather">{text.rain}: {measurement(data.weather.rain_in_per_hour, "in/hr")}</span><span className="checkpoint-weather">{text.snow}: {measurement(data.weather.snow_in_per_hour, "in/hr")}</span>{data.missing_weather.length > 0 && <span className="checkpoint-missing">{text.missing}: {data.missing_weather.join(", ")}</span>}</td>
-    <td><span className={`risk-pill risk-${risk}`}><span aria-hidden="true">{({ low: "●", moderate: "◆", high: "▲", severe: "!", no_travel: "✕", unknown: "?" } as Record<string, string>)[risk] ?? "?"} </span>{riskName(risk)}</span></td>
-  </tr>;
+  return <li className={`timeline-checkpoint timeline-risk-${risk}`}>
+    <span className={`timeline-marker risk-bg-${risk}`} aria-hidden="true">{({ low: "●", moderate: "◆", high: "▲", severe: "!", no_travel: "×", unknown: "?" } as Record<string, string>)[risk] ?? "?"}</span>
+    <div className="timeline-heading"><strong>{index === 0 ? text.checkpointStart : last ? text.checkpointEnd : `${text.checkpointNumber} ${index + 1}`}</strong><span className={`risk-pill risk-${risk}`}>{riskName(risk)}</span></div>
+    <div className="timeline-meta"><span>{point.distance_miles.toFixed(1)} {text.miles}</span><span>{text.eta}: <time dateTime={point.eta}>{new Date(point.eta).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time></span></div>
+    <div className="timeline-weather"><span>{text.wind}: <strong>{measurement(data.weather.wind_mph, "mph")}</strong></span><span>{text.rain}: <strong>{measurement(data.weather.rain_in_per_hour, "in/hr")}</strong></span><span>{text.snow}: <strong>{measurement(data.weather.snow_in_per_hour, "in/hr")}</strong></span></div>
+    {data.missing_weather.length > 0 && <p className="checkpoint-missing">{text.missing}: {data.missing_weather.join(", ")}</p>}
+  </li>;
 }
 
 function RouteCard({ route, index, recommended, selected, onSelect, hour }: { route: Route; index: number; recommended: boolean; selected: boolean; onSelect: () => void; hour: number | null }) {
@@ -29,15 +30,26 @@ function RouteCard({ route, index, recommended, selected, onSelect, hour }: { ro
   const geometryDistance = route.checkpoints.at(-1)?.distance_miles ?? 0;
   const unassessed = Math.max(0, geometryDistance - assessed);
   const portions = [...risks.map((risk) => ({ risk, miles: route.miles_by_risk[risk] ?? 0 })), { risk: "unknown", miles: unassessed }];
+  const values = route.checkpoints.map((point) => hour === null ? point : point.forecast[hour]);
+  const highest = [...risks].reverse().find((risk) => values.some((value) => !value.missing_weather.length && value.risk === risk));
+  const missing = values.some((value) => value.missing_weather.length > 0);
+  const origin = route.checkpoints[0], destination = route.checkpoints.at(-1);
+  const start = origin && `${origin.latitude},${origin.longitude}`;
+  const end = destination && `${destination.latitude},${destination.longitude}`;
+  const google = new URLSearchParams({ api: "1", origin: start ?? "", destination: end ?? "", travelmode: "driving" });
+  const apple = new URLSearchParams({ source: start ?? "", destination: end ?? "", mode: "driving" });
+  const waze = new URLSearchParams({ ll: end ?? "", navigate: "yes", utm_source: "routeguard" });
   return <article className={`route-card${selected ? " is-selected" : ""}`}>
     <div className="route-card-top"><div><h3>{text.route} {index + 1}</h3></div>{recommended ? <span className="badge">{text.recommended}</span> : <span className={`route-eligibility ${route.eligible ? "" : "is-ineligible"}`}>{route.eligible ? text.eligible : text.ineligible}</span>}</div>
     <button className="select-route" type="button" aria-pressed={selected} onClick={onSelect}>{selected ? text.selectedRoute : text.showRoute}</button>
+    {selected && <div className="route-weather-summary"><strong>{text.checkpointHighestRisk}: <span className={`risk-pill risk-${highest ?? "unknown"}`}>{riskName(highest ?? "unknown")}</span></strong>{missing && <p>{text.checkpointRiskUnavailable}</p>}<p>{text.weatherMarkerLegend}</p></div>}
     <div className="route-metrics"><div><small>{text.distance}</small><strong>{route.distance_miles.toFixed(1)} <span>{text.miles}</span></strong></div><div><small>{text.duration}</small><strong>{(route.duration_seconds / 3600).toFixed(1)} <span>{text.hours}</span></strong></div><div><small>{text.checkpoints}</small><strong>{route.checkpoints.length}</strong></div></div>
     <div className="exposure-header"><h4>{text.riskMiles}</h4><span>{text.arrivalRiskSummary}</span></div>
     <div className="risk-bar" aria-hidden="true">{portions.map(({ risk, miles }) => <span key={risk} className={`risk-bg-${risk}`} style={{ width: `${geometryDistance ? miles / geometryDistance * 100 : 0}%` }} />)}</div>
     <div className="risk-breakdown">{portions.map(({ risk, miles }) => <div key={risk}><span className={`risk-dot risk-bg-${risk}`} />{riskName(risk)} <strong>{miles.toFixed(1)} {text.miles}</strong></div>)}</div>
     {unassessed > 0.01 && <p className="missing-note">{text.unassessedExplanation}</p>}
-    <details className="checkpoint-details" open={selected || undefined}><summary>{text.checkpoints} <span>{route.checkpoints.length} ↓</span></summary>{hour !== null && <p className="checkpoint-snapshot-note">{text.snapshotWeatherNote}</p>}<p className="checkpoint-scroll-hint">{text.checkpointScrollHint}</p><div className="checkpoint-table-wrap" role="region" tabIndex={0} aria-label={text.checkpointTableLabel}><table className="checkpoint-table"><caption className="sr-only">{text.checkpointTableLabel}</caption><thead><tr><th scope="col">{text.checkpointLocation}</th><th scope="col">{text.checkpointTime}</th><th scope="col">{text.weather}</th><th scope="col">{text.risk}</th></tr></thead><tbody>{route.checkpoints.map((point, pointIndex) => <CheckpointRow key={pointIndex} point={point} index={pointIndex} last={pointIndex === route.checkpoints.length - 1} hour={hour} />)}</tbody></table></div></details>
+    {selected && start && end && <div className="navigation-apps"><strong>{text.openNavigation}</strong><div><a href={`https://www.google.com/maps/dir/?${google}`} target="_blank" rel="noopener noreferrer">Google Maps</a><a href={`https://maps.apple.com/directions?${apple}`} target="_blank" rel="noopener noreferrer">Apple Maps</a><a href={`https://waze.com/ul?${waze}`} target="_blank" rel="noopener noreferrer">Waze</a></div><p>{text.navigationNote}</p></div>}
+    <details className="checkpoint-details" open={selected || undefined}><summary>{text.checkpoints} <span>{route.checkpoints.length} ↓</span></summary>{hour !== null && <p className="checkpoint-snapshot-note">{text.snapshotWeatherNote}</p>}<ol className="checkpoint-timeline" aria-label={text.checkpointTableLabel}>{route.checkpoints.map((point, pointIndex) => <CheckpointRow key={pointIndex} point={point} index={pointIndex} last={pointIndex === route.checkpoints.length - 1} hour={hour} />)}</ol></details>
   </article>;
 }
 
