@@ -47,6 +47,11 @@ def plan_response(plan: TripPlan) -> dict:
                 "risk": risk.name.lower() if risk is not None else None,
                 "risk_reasons": list(item.assessment.reasons),
                 "missing_weather": list(item.assessment.missing),
+                "forecast": [{
+                    "weather": {"wind_mph": weather.wind_mph, "rain_in_per_hour": weather.rain_in_per_hour, "snow_in_per_hour": weather.snow_in_per_hour},
+                    "risk": assessment.risk.name.lower() if assessment.risk is not None else None,
+                    "missing_weather": list(assessment.missing),
+                } for weather, assessment in item.forecast],
             })
         routes.append({
             "id": route.summary.route.route_id,
@@ -61,6 +66,7 @@ def plan_response(plan: TripPlan) -> dict:
     return {
         "routes": routes,
         "recommended_route_id": plan.recommended_route_id,
+        "forecast_start": plan.routes[0].checkpoints[0].location.eta.isoformat() if plan.routes else None,
         "limitations": [
             "Routes use a car profile and are not verified for truck restrictions.",
             "Checkpoint ETAs assume constant average speed; checkpoint distances are estimated from geometry.",

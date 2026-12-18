@@ -1,7 +1,7 @@
 """Coordinate route planning without coupling domain calculations to HTTP views."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from math import isfinite
 from typing import Callable
@@ -21,6 +21,7 @@ class PlannedCheckpoint:
     location: SampledCheckpoint
     weather: Weather
     assessment: RiskAssessment
+    forecast: tuple[tuple[Weather, RiskAssessment], ...]
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,14 @@ def plan_trip(
         enriched = []
         for checkpoint in checkpoints:
             weather = weather_at_eta(forecasts_by_point[checkpoint.point], checkpoint.eta)
-            enriched.append(PlannedCheckpoint(checkpoint, weather, assess_weather(weather, load_weight_lb)))
+            forecast = tuple(
+                (hourly_weather, assess_weather(hourly_weather, load_weight_lb))
+                for hourly_weather in (
+                    weather_at_eta(forecasts_by_point[checkpoint.point], departure + timedelta(hours=hour))
+                    for hour in range(49)
+                )
+            )
+            enriched.append(PlannedCheckpoint(checkpoint, weather, assess_weather(weather, load_weight_lb), forecast))
         domain_route = Route(route_id, route.duration_seconds, tuple(
             Checkpoint(item.location.distance_miles, item.assessment) for item in enriched
         ))

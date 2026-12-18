@@ -11,6 +11,8 @@ export function App(): ReactElement {
   const [result, setResult] = useState<TripPlan | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
+  const [forecastHour, setForecastHour] = useState<number | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
 
@@ -27,6 +29,8 @@ export function App(): ReactElement {
     activeRequest.current = controller;
     setError("");
     setResult(null);
+    setSelectedRoute(null);
+    setForecastHour(null);
     setLoading(true);
     try {
       const departure = new Date(String(data.get("departure")));
@@ -58,7 +62,7 @@ export function App(): ReactElement {
         <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1><p>{text.plannerDescription}</p></div></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
-          <LocationPicker plan={result} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
+          <LocationPicker plan={result} selectedRoute={selectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
           <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
@@ -68,7 +72,7 @@ export function App(): ReactElement {
           </LocationPicker>
         </form>
       </section>
-      {result && <RouteResults plan={result} />}
+      {result && <RouteResults plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onForecastHour={setForecastHour} />}
     </main>
   );
 }

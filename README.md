@@ -64,4 +64,4 @@ The response contains route geometries in GeoJSON longitude–latitude order, ch
 
 Weather data is provided by [Open-Meteo](https://open-meteo.com/); review its current usage terms and attribution requirements before deployment.
 
-The route map uses [MapLibre GL JS](https://maplibre.org/) and the [OpenFreeMap](https://openfreemap.org/) Positron style. The map displays provider-returned route geometry and checkpoint risks; checkpoint details are also available in the route list. Map tiles require network access. The forecast heatmap and timeline are not implemented yet.
+The route map uses [MapLibre GL JS](https://maplibre.org/) and the [OpenFreeMap](https://openfreemap.org/) Positron style. Route segments are colored by the higher risk of their endpoint checkpoints; segments with incomplete weather are unassessed. Select a route to emphasize it and inspect checkpoints. The 0–48-hour slider shows forecast snapshots at the checkpoint locations relative to departure; arrival-time weather and recommendation remain separate. Map tiles require network access. A weather heatmap across the wider trip corridor is not implemented yet.

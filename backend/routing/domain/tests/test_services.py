@@ -48,6 +48,15 @@ class PlanTripTests(SimpleTestCase):
         self.assertFalse(result.routes[0].summary.eligible)
         self.assertIn("rain", result.routes[0].checkpoints[0].assessment.missing)
 
+    def test_hourly_forecast_uses_load_rules_and_marks_outside_range_missing(self):
+        self.forecast["hourly"]["wind_speed_10m"] = [0, 45]
+        result = self.plan(load_weight_lb=30001)
+        forecast = result.routes[0].checkpoints[0].forecast
+        self.assertEqual(len(forecast), 49)
+        self.assertEqual(forecast[0][1].risk, Risk.LOW)
+        self.assertEqual(forecast[1][1].risk, Risk.NO_TRAVEL)
+        self.assertEqual(forecast[48][1].missing, ("wind", "rain", "snow"))
+
     def test_outside_forecast_and_no_travel_block_recommendation(self):
         self.forecast["hourly"]["wind_speed_10m"] = [55, 55]
         self.assertIsNone(self.plan().recommended_route_id)

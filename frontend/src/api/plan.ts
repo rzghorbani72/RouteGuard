@@ -9,10 +9,11 @@ export type PlanRequest = {
   sample_interval_miles: number;
 };
 type Weather = { wind_mph: number | null; rain_in_per_hour: number | null; snow_in_per_hour: number | null };
-export type Checkpoint = Point & { distance_miles: number; eta: string; weather: Weather; risk: string | null; missing_weather: string[] };
+export type Forecast = { weather: Weather; risk: string | null; missing_weather: string[] };
+export type Checkpoint = Point & { distance_miles: number; eta: string; weather: Weather; risk: string | null; missing_weather: string[]; forecast: Forecast[] };
 export type RouteGeometry = { type: "LineString"; coordinates: [number, number][] };
 export type Route = { id: string; geometry: RouteGeometry; distance_miles: number; duration_seconds: number; eligible: boolean; miles_by_risk: Record<string, number>; checkpoints: Checkpoint[] };
-export type TripPlan = { routes: Route[]; recommended_route_id: string | null; limitations: string[] };
+export type TripPlan = { routes: Route[]; recommended_route_id: string | null; limitations: string[]; forecast_start: string | null };
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -31,7 +32,12 @@ function checkpoint(value: unknown): value is Checkpoint {
   return number(value.latitude) && number(value.longitude) && number(value.distance_miles) &&
     typeof value.eta === "string" && Number.isFinite(Date.parse(value.eta)) &&
     (typeof value.risk === "string" || value.risk === null) && strings(value.missing_weather) &&
-    optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour);
+    optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) &&
+    Array.isArray(value.forecast) && value.forecast.length === 49 && value.forecast.every(forecast);
+}
+function forecast(value: unknown): value is Forecast {
+  return object(value) && object(value.weather) && optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) &&
+    (typeof value.risk === "string" || value.risk === null) && strings(value.missing_weather);
 }
 function geometry(value: unknown): value is RouteGeometry {
   return object(value) && value.type === "LineString" && Array.isArray(value.coordinates) &&
@@ -46,7 +52,8 @@ function route(value: unknown): value is Route {
 }
 function tripPlan(value: unknown): value is TripPlan {
   return object(value) && Array.isArray(value.routes) && value.routes.every(route) &&
-    (typeof value.recommended_route_id === "string" || value.recommended_route_id === null) && strings(value.limitations);
+    (typeof value.recommended_route_id === "string" || value.recommended_route_id === null) && strings(value.limitations) &&
+    (value.forecast_start === null || (typeof value.forecast_start === "string" && Number.isFinite(Date.parse(value.forecast_start))));
 }
 
 function errorMessage(value: unknown): string | null {
