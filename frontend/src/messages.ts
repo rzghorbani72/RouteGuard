@@ -44,6 +44,7 @@ export const messages = {
     planningTitle: "Planning your drive",
     planningStatus: "Finding routes and checking weather along the way…",
     planningExplanation: "We check the forecast at each checkpoint’s estimated arrival time, then compare the routes by weather risk and travel time.",
+    cancelPlanning: "Cancel planning",
     unavailable: "Could not plan this trip. Please try again.",
     backendUnavailable: "The trip-planning server is unavailable. Check that the backend is running and try again.",
     networkUnavailable: "Could not connect to RouteGuard. Check your connection and try again.",

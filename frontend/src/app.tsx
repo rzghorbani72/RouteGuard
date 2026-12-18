@@ -15,7 +15,19 @@ export function App(): ReactElement {
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [forecastHour, setForecastHour] = useState<number | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
+  useEffect(() => {
+    if (loading) cancelButton.current?.focus();
+    else if (previousFocus.current) { previousFocus.current.focus(); previousFocus.current = null; }
+  }, [loading]);
+
+  function cancelPlanning(): void {
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setLoading(false);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -33,6 +45,7 @@ export function App(): ReactElement {
     setSelectedRoute(null);
     setForecastHour(null);
     setTripLabels({ origin: String(data.get("originLabel") ?? ""), destination: String(data.get("destinationLabel") ?? "") });
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setLoading(true);
     try {
       const departure = new Date(String(data.get("departure")));
@@ -79,13 +92,14 @@ export function App(): ReactElement {
       </section>
       {result && <RouteResults plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onForecastHour={setForecastHour} />}
     </main>
-    {loading && <div className="planning-screen" role="status" aria-live="polite">
+    {loading && <div className="planning-screen" role="dialog" aria-modal="true" aria-labelledby="planning-title" onKeyDown={(event) => { if (event.key === "Escape") cancelPlanning(); }}>
       <div className="planning-content">
-        <p className="planning-title">{text.planningTitle}</p>
+        <p id="planning-title" className="planning-title">{text.planningTitle}</p>
         <p className="planning-trip">{tripLabels.origin} <span aria-hidden="true">→</span> {tripLabels.destination}</p>
         <div className="planning-road" aria-hidden="true"><span className="planning-road-start" /><span className="planning-road-end" /><span className="planning-truck"><svg viewBox="0 0 48 30" fill="none"><path d="M3 5h26v17H3zM29 11h8l7 7v4H29z" fill="white"/><path d="M32 13h4l4 4h-8z" fill="#8eb2ff"/><circle cx="11" cy="23" r="4" fill="#173a96" stroke="white" strokeWidth="2"/><circle cx="37" cy="23" r="4" fill="#173a96" stroke="white" strokeWidth="2"/></svg></span></div>
-        <p className="planning-status">{text.planningStatus}</p>
+        <p className="planning-status" role="status">{text.planningStatus}</p>
         <p className="planning-explanation">{text.planningExplanation}</p>
+        <button ref={cancelButton} className="planning-cancel" type="button" onClick={cancelPlanning}>{text.cancelPlanning}</button>
       </div>
     </div>}</>
   );
