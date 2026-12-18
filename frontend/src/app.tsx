@@ -11,6 +11,7 @@ export function App(): ReactElement {
   const [result, setResult] = useState<TripPlan | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [tripLabels, setTripLabels] = useState({ origin: "", destination: "" });
   const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
   const [forecastHour, setForecastHour] = useState<number | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
@@ -31,6 +32,7 @@ export function App(): ReactElement {
     setResult(null);
     setSelectedRoute(null);
     setForecastHour(null);
+    setTripLabels({ origin: String(data.get("originLabel") ?? ""), destination: String(data.get("destinationLabel") ?? "") });
     setLoading(true);
     try {
       const departure = new Date(String(data.get("departure")));
@@ -53,7 +55,7 @@ export function App(): ReactElement {
   }
 
   return (
-    <main className="app-shell">
+    <><main className="app-shell" inert={loading} aria-busy={loading}>
       <header className="site-header">
         <a className="brand" href="/" aria-label={text.appName}>
           <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3 27 7v8c0 7-4.5 11.5-11 14C9.5 26.5 5 22 5 15V7l11-4Z" stroke="currentColor" strokeWidth="1.7"/><path d="m10.5 19 3.5-7 3 5 2-3 3 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
@@ -77,5 +79,14 @@ export function App(): ReactElement {
       </section>
       {result && <RouteResults plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onForecastHour={setForecastHour} />}
     </main>
+    {loading && <div className="planning-screen" role="status" aria-live="polite">
+      <div className="planning-content">
+        <p className="planning-title">{text.planningTitle}</p>
+        <p className="planning-trip">{tripLabels.origin} <span aria-hidden="true">→</span> {tripLabels.destination}</p>
+        <div className="planning-road" aria-hidden="true"><span className="planning-road-start" /><span className="planning-road-end" /><span className="planning-truck"><svg viewBox="0 0 48 30" fill="none"><path d="M3 5h26v17H3zM29 11h8l7 7v4H29z" fill="white"/><path d="M32 13h4l4 4h-8z" fill="#8eb2ff"/><circle cx="11" cy="23" r="4" fill="#173a96" stroke="white" strokeWidth="2"/><circle cx="37" cy="23" r="4" fill="#173a96" stroke="white" strokeWidth="2"/></svg></span></div>
+        <p className="planning-status">{text.planningStatus}</p>
+        <p className="planning-explanation">{text.planningExplanation}</p>
+      </div>
+    </div>}</>
   );
 }

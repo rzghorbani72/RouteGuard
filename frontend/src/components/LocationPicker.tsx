@@ -276,8 +276,10 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     <div className="trip-input-panel details-input-panel">{children}</div>
     </div>
     <input type="hidden" name="originLatitude" value={origin?.latitude ?? ""} />
+    <input type="hidden" name="originLabel" value={origin?.label ?? ""} />
     <input type="hidden" name="originLongitude" value={origin?.longitude ?? ""} />
     <input type="hidden" name="destinationLatitude" value={destination?.latitude ?? ""} />
+    <input type="hidden" name="destinationLabel" value={destination?.label ?? ""} />
     <input type="hidden" name="destinationLongitude" value={destination?.longitude ?? ""} />
     {actions}
     <div className="map-heading"><div><p className="form-kicker">{text.mapSection}</p><p>{text.mapHint}</p></div><div className="map-target"><button type="button" aria-pressed={target === "origin"} onClick={() => { onLocationsChange(); setTarget("origin"); }}>{text.pickOrigin}</button><button type="button" aria-pressed={target === "destination"} onClick={() => { onLocationsChange(); setTarget("destination"); }}>{text.pickDestination}</button></div></div>
