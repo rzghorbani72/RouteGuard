@@ -154,7 +154,7 @@ def _fetch_uncached(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     except HTTPError as exc:
         logger.warning("Open-Meteo HTTP error: status=%s points=%s", exc.code, len(points))
         if exc.code == 429:
-            remember_rate_limit("open_meteo", exc.headers)
+            remember_rate_limit("open_meteo", exc.headers.get("Retry-After") if exc.headers else None)
         code = "weather_rate_limited" if exc.code == 429 else "weather_http_error"
         raise WeatherProviderError("Could not retrieve weather forecasts", code=code, upstream_status=exc.code) from None
     except URLError as exc:

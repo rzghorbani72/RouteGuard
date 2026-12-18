@@ -55,7 +55,7 @@ def _fetch_place(point: RoutePoint, api_key: str) -> str | None:
         return ", ".join(parts) or None
     except HTTPError as exc:
         if exc.code == 429:
-            remember_rate_limit("graphhopper", exc.headers, api_key)
+            remember_rate_limit("graphhopper", exc.headers.get("Retry-After") if exc.headers else None, api_key)
         raise GeocodingProviderError("Could not look up the selected location", upstream_status=exc.code) from None
     except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
         raise GeocodingProviderError("Could not look up the selected location") from None

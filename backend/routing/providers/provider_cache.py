@@ -1,7 +1,6 @@
 """Short-lived provider caches and protection against repeated 429 requests."""
 
 from datetime import datetime, timezone
-from email.message import Message
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
 
@@ -17,10 +16,9 @@ def is_rate_limited(provider: str, credential: str = "") -> bool:
     return bool(cache.get(cache_key("rate-limit", provider, credential)))
 
 
-def remember_rate_limit(provider: str, headers: Message | None, credential: str = "") -> None:
+def remember_rate_limit(provider: str, retry_after: str | None, credential: str = "") -> None:
     # Honor Retry-After when supplied. Without it, pause requests for a minute.
     delay = 60
-    retry_after = headers.get("Retry-After") if headers else None
     if retry_after:
         try:
             delay = int(retry_after)

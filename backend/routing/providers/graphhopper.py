@@ -106,7 +106,7 @@ def _fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> 
             data = json.load(response)
     except HTTPError as exc:
         if exc.code == 429:
-            remember_rate_limit("graphhopper", exc.headers, api_key)
+            remember_rate_limit("graphhopper", exc.headers.get("Retry-After") if exc.headers else None, api_key)
         raise RoutingProviderError("Could not retrieve routes from the routing provider", upstream_status=exc.code) from None
     except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
         # Never include the request URL or upstream error text: either may contain the key.

@@ -96,7 +96,7 @@ def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> TomorrowFor
     except HTTPError as exc:
         logger.warning("Tomorrow.io HTTP error: status=%s", exc.code)
         if exc.code == 429:
-            remember_rate_limit("tomorrow_io", exc.headers, api_key)
+            remember_rate_limit("tomorrow_io", exc.headers.get("Retry-After") if exc.headers else None, api_key)
         code = "weather_rate_limited" if exc.code == 429 else "weather_http_error"
         raise WeatherProviderError("Could not retrieve Tomorrow.io forecasts", code=code, upstream_status=exc.code, provider="tomorrow_io") from None
     except (URLError, TimeoutError, OSError):
