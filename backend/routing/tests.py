@@ -16,3 +16,12 @@ class HealthEndpointTests(SimpleTestCase):
         response = self.client.post("/api/health/")
 
         self.assertEqual(response.status_code, 405)
+
+    def test_health_returns_json_for_browser_accept_header(self) -> None:
+        response = self.client.get(
+            "/api/health/",
+            HTTP_ACCEPT="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})

@@ -18,6 +18,7 @@ if allowed_hosts := os.environ.get("DJANGO_ALLOWED_HOSTS"):
 
 INSTALLED_APPS = ["rest_framework", "routing"]
 REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     "UNAUTHENTICATED_USER": None,
