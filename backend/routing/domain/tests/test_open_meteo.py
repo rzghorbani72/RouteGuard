@@ -51,6 +51,17 @@ class OpenMeteoTests(SimpleTestCase):
         with self.assertRaises(WeatherProviderError):
             weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
 
+    def test_freezing_air_temperature_is_optional_and_not_a_risk_score(self):
+        self.data["hourly_units"]["temperature_2m"] = "°C"
+        self.data["hourly"]["temperature_2m"] = [-7.1, None]
+        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        self.assertEqual(weather.temperature_c, -7.1)
+        self.assertEqual(assess_weather(weather, 0).risk, Risk.LOW)
+        self.assertIsNone(weather_at_eta(self.data, datetime(2026, 1, 1, 11, tzinfo=timezone.utc)).temperature_c)
+        self.data["hourly_units"]["temperature_2m"] = "°F"
+        with self.assertRaises(WeatherProviderError):
+            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+
     def test_missing_data_and_outside_forecast_are_not_safe(self):
         self.data["hourly"]["showers"][0] = None
         weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))

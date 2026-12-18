@@ -70,7 +70,17 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         visibility, code = optional
         if code is not None and not code.is_integer():
             raise ValueError
-        return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code))
+        temperatures = hourly.get("temperature_2m")
+        temperature = None
+        if temperatures is not None:
+            if units.get("temperature_2m") != "°C" or not isinstance(temperatures, list) or len(temperatures) != len(times):
+                raise ValueError
+            temperature = temperatures[index]
+            if temperature is not None:
+                if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not isfinite(temperature):
+                    raise ValueError
+                temperature = float(temperature)
+        return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code), temperature)
     except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         raise WeatherProviderError("Weather provider returned an invalid response") from exc
 
@@ -85,8 +95,9 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     query = urlencode({
         "latitude": ",".join(str(point.latitude) for point in points),
         "longitude": ",".join(str(point.longitude) for point in points),
-        "hourly": "wind_speed_10m,rain,showers,snowfall,visibility,weather_code",
+        "hourly": "wind_speed_10m,rain,showers,snowfall,visibility,weather_code,temperature_2m",
         "wind_speed_unit": "mph",
+        "temperature_unit": "celsius",
         "precipitation_unit": "mm",
         "timezone": "UTC",
         "forecast_days": "7",

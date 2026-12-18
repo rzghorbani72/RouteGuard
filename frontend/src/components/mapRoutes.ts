@@ -1,7 +1,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { Checkpoint, TripPlan } from "../api/plan";
 import { messages } from "../messages";
-import { weatherSymbols } from "./weatherSymbols";
+import { weatherSymbols, type WeatherSymbol } from "./weatherSymbols";
 
 const text = messages.en;
 const levels = ["low", "moderate", "high", "severe", "no_travel"];
@@ -26,6 +26,7 @@ function weatherIcon(point: Checkpoint, hour: number | null): string {
   if ((data.weather.snow_in_per_hour ?? 0) > 0) return "snow";
   if ((data.weather.rain_in_per_hour ?? 0) > 0) return "rain";
   if ((data.weather.wind_mph ?? 0) >= 25) return "wind";
+  if (data.weather.temperature_c !== null && data.weather.temperature_c <= 0) return "cold";
   return "none";
 }
 function ensureWeatherIcons(map: maplibregl.Map): void {
@@ -41,6 +42,51 @@ function ensureWeatherIcons(map: maplibregl.Map): void {
     for (const path of paths) context.stroke(new Path2D(path));
     map.addImage(id, context.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
   }
+}
+function mapValue(value: number | null, unit: string): string {
+  return value === null ? text.unknown : `${Number(value.toFixed(2))} ${unit}`;
+}
+function checkpointLabel(point: Checkpoint, hour: number | null): HTMLElement {
+  const data = hour === null ? point : point.forecast[hour];
+  const container = document.createElement("div");
+  container.className = "map-weather-label";
+  container.setAttribute("aria-hidden", "true");
+  const header = document.createElement("div");
+  header.className = "map-weather-label-header";
+  const time = document.createElement("span");
+  time.textContent = hour === null ? `${text.eta}: ${new Date(point.eta).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}` : `${text.forecastHour}: +${hour}h`;
+  const risk = document.createElement("strong");
+  const name = visiblePointRisk(point, hour);
+  risk.textContent = (text.riskLabels as Record<string, string>)[name] ?? text.unknown;
+  risk.className = `map-label-risk risk-${name}`;
+  header.append(time, risk);
+  container.append(header);
+  const grid = document.createElement("div");
+  grid.className = "map-weather-label-grid";
+  const rows: [WeatherSymbol, string, string][] = [
+    ["wind", text.wind, mapValue(data.weather.wind_mph, "mph")],
+    ["rain", text.rain, mapValue(data.weather.rain_in_per_hour, "in/hr")],
+    ["snow", text.snow, mapValue(data.weather.snow_in_per_hour, "in/hr")],
+    ["visibility", text.visibility, mapValue(data.weather.visibility_m === null ? null : data.weather.visibility_m / 1609.344, text.miles)],
+    ["cold", text.temperature, mapValue(data.weather.temperature_c, "°C")],
+  ];
+  for (const [icon, label, value] of rows) {
+    const row = document.createElement("span");
+    row.title = label;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+    for (const path of weatherSymbols[icon]) { const element = document.createElementNS("http://www.w3.org/2000/svg", "path"); element.setAttribute("d", path); svg.append(element); }
+    row.append(svg, document.createTextNode(value));
+    grid.append(row);
+  }
+  container.append(grid);
+  if (data.missing_weather.length || data.weather.visibility_m === null || data.weather.temperature_c === null || (data.weather.temperature_c !== null && data.weather.temperature_c <= 0) || data.weather.weather_code === 45 || data.weather.weather_code === 48 || (data.weather.visibility_m !== null && data.weather.visibility_m <= 402.336)) {
+    const note = document.createElement("div"); note.className = "map-weather-label-note";
+    const notes = [data.missing_weather.length ? text.incompleteRisk : "", data.weather.visibility_m === null ? text.visibilityUnavailable : "", data.weather.temperature_c === null ? text.temperatureUnavailable : "", data.weather.temperature_c !== null && data.weather.temperature_c <= 0 ? text.freezingAirWarning : "", data.weather.weather_code === 45 || data.weather.weather_code === 48 ? text.fogForecast : "", data.weather.visibility_m !== null && data.weather.visibility_m <= 402.336 ? text.lowVisibilityForecast : ""];
+    note.textContent = notes.filter(Boolean).join(" · "); container.append(note);
+  }
+  return container;
 }
 function distance(a: [number, number], b: [number, number]): number {
   const rad = Math.PI / 180;
@@ -63,6 +109,7 @@ export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: stri
   ensureWeatherIcons(map);
   const bounds = new maplibregl.LngLatBounds();
   const ids: string[] = [];
+  const labels: { marker: maplibregl.Marker; element: HTMLElement; point: Checkpoint }[] = [];
   const routes = [...plan.routes.entries()].sort((a, b) => Number(a[1].id === selectedId) - Number(b[1].id === selectedId));
   for (const [index, route] of routes) {
     const lineId = `result-route-${index}`, pointId = `result-checkpoints-${index}`;
@@ -77,7 +124,26 @@ export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: stri
     })) } });
     map.addLayer({ id: pointId, type: "circle", source: pointId, paint: { "circle-radius": selected ? 12 : 4, "circle-opacity": selected ? 1 : 0.5, "circle-stroke-opacity": selected ? 1 : 0.5, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff", "circle-color": colors } });
     if (selected) map.addLayer({ id: `${pointId}-icon`, type: "symbol", source: pointId, layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true } });
+    if (selected) for (const point of route.checkpoints) {
+      const element = checkpointLabel(point, hour);
+      const marker = new maplibregl.Marker({ element, anchor: "left", offset: [16, 0] }).setLngLat([point.longitude, point.latitude]).addTo(map);
+      labels.push({ marker, element, point });
+    }
   }
   if (fit && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 });
-  return () => { for (const id of ids.reverse()) { if (map.getLayer(`${id}-icon`)) map.removeLayer(`${id}-icon`); if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } };
+  const arrangeLabels = () => {
+    const occupied: { left: number; top: number; right: number; bottom: number }[] = [];
+    const canvas = map.getCanvas();
+    for (const { element, point } of labels) {
+      const position = map.project([point.longitude, point.latitude]);
+      const width = element.offsetWidth, height = element.offsetHeight;
+      const box = { left: position.x + 16, top: position.y - height / 2, right: position.x + 16 + width, bottom: position.y + height / 2 };
+      const visible = box.right <= canvas.clientWidth && box.left >= 0 && box.top >= 0 && box.bottom <= canvas.clientHeight && !occupied.some((other) => box.left < other.right + 8 && box.right + 8 > other.left && box.top < other.bottom + 8 && box.bottom + 8 > other.top);
+      element.style.visibility = visible ? "visible" : "hidden";
+      if (visible) occupied.push(box);
+    }
+  };
+  arrangeLabels();
+  map.on("moveend", arrangeLabels); map.on("resize", arrangeLabels);
+  return () => { map.off("moveend", arrangeLabels); map.off("resize", arrangeLabels); labels.forEach(({ marker }) => marker.remove()); for (const id of ids.reverse()) { if (map.getLayer(`${id}-icon`)) map.removeLayer(`${id}-icon`); if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } };
 }

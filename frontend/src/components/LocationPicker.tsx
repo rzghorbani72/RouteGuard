@@ -53,7 +53,11 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const resultList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (open && activeIndex >= 0) resultList.current?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, open]);
   useEffect(() => {
     if (value) {
       setResults([]);
@@ -76,6 +80,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
           const locations = parseLocations(data);
           if (!controller.signal.aborted) {
             setResults(locations);
+            setActiveIndex(-1);
             setError(locations.length ? "" : name.length < 3 ? text.searchHint : text.searchEmpty);
           }
         })
@@ -88,6 +93,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   function selectLocation(location: Location): void {
     setQuery(location.label);
     setResults([]);
+    setActiveIndex(-1);
     setError("");
     setLoading(false);
     setOpen(false);
@@ -97,13 +103,13 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
   return <fieldset className={`location-field location-${target}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}><legend><span className="location-symbol" aria-hidden="true">{target === "origin" ? text.originMarker : text.destinationMarker}</span>{target === "origin" ? text.origin : text.destination}</legend>
     <label className="sr-only" htmlFor={`${target}-search`}>{target === "origin" ? text.origin : text.destination}: {text.searchLabel}</label>
     <div className="search-container">
-      <div className="search-row"><input id={`${target}-search`} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setError(""); setOpen(true); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
-        if (event.key === "Enter") { event.preventDefault(); if (open && results[0]) selectLocation(results[0]); }
-        if (event.key === "ArrowDown" && open && results.length) { event.preventDefault(); resultList.current?.querySelector("button")?.focus(); }
-        if (event.key === "Escape") { setOpen(false); }
-      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length ? `${target}-search-results` : undefined} autoComplete="off" />{value && <button className="clear-location" type="button" aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`} onClick={() => { setQuery(""); setResults([]); setError(""); setLoading(false); setOpen(false); onClear(); document.getElementById(`${target}-search`)?.focus(); }}><span aria-hidden="true">×</span></button>}</div>
+      <div className="search-row"><input id={`${target}-search`} role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0 && !value} aria-activedescendant={open && !value && activeIndex >= 0 && activeIndex < results.length ? `${target}-option-${activeIndex}` : undefined} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setActiveIndex(-1); setError(""); setOpen(true); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
+        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !value && results.length) { event.preventDefault(); setOpen(true); setActiveIndex((current) => event.key === "ArrowDown" ? (current + 1) % results.length : current <= 0 ? results.length - 1 : current - 1); }
+        if (event.key === "Enter" && open && results.length && !value) { event.preventDefault(); selectLocation(results[activeIndex >= 0 ? activeIndex : 0]); }
+        if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
+      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length && !value ? `${target}-search-results` : undefined} autoComplete="off" />{value && <button className="clear-location" type="button" aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`} onClick={() => { setQuery(""); setResults([]); setActiveIndex(-1); setError(""); setLoading(false); setOpen(false); onClear(); document.getElementById(`${target}-search`)?.focus(); }}><span aria-hidden="true">×</span></button>}</div>
       <div id={`${target}-search-status`} role="status" className="search-status">{open && !value ? (loading ? text.searching : error) : ""}</div>
-      {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} className="location-results" aria-label={text.searchResults} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); document.getElementById(`${target}-search`)?.focus(); } }}>{results.map((location, index) => <li key={`${location.latitude}-${location.longitude}-${index}`}><button type="button" onClick={() => selectLocation(location)}>{location.label}</button></li>)}</ul>}
+      {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} role="listbox" className="location-results" aria-label={text.searchResults}>{results.map((location, index) => <li id={`${target}-option-${index}`} role="option" aria-selected={index === activeIndex} data-option-index={index} key={`${location.latitude}-${location.longitude}-${index}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(index)} onClick={() => selectLocation(location)}>{location.label}</li>)}</ul>}
     </div>
     <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
     {locationError && <p className="location-error" role="alert">{locationError}</p>}

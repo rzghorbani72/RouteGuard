@@ -8,7 +8,7 @@ export type PlanRequest = {
   load_weight_lb: number;
   sample_interval_miles: number;
 };
-type Weather = { wind_mph: number | null; rain_in_per_hour: number | null; snow_in_per_hour: number | null; visibility_m: number | null; weather_code: number | null };
+type Weather = { wind_mph: number | null; rain_in_per_hour: number | null; snow_in_per_hour: number | null; visibility_m: number | null; weather_code: number | null; temperature_c: number | null };
 export type Forecast = { weather: Weather; risk: string | null; missing_weather: string[] };
 export type Checkpoint = Point & { distance_miles: number; eta: string; weather: Weather; risk: string | null; missing_weather: string[]; forecast: Forecast[] };
 export type RouteGeometry = { type: "LineString"; coordinates: [number, number][] };
@@ -32,11 +32,11 @@ function checkpoint(value: unknown): value is Checkpoint {
   return number(value.latitude) && number(value.longitude) && number(value.distance_miles) &&
     typeof value.eta === "string" && Number.isFinite(Date.parse(value.eta)) &&
     (typeof value.risk === "string" || value.risk === null) && strings(value.missing_weather) &&
-    optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) && optionalNumber(value.weather.visibility_m) && optionalNumber(value.weather.weather_code) &&
+    optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) && optionalNumber(value.weather.visibility_m) && optionalNumber(value.weather.weather_code) && optionalNumber(value.weather.temperature_c) &&
     Array.isArray(value.forecast) && value.forecast.length === 49 && value.forecast.every(forecast);
 }
 function forecast(value: unknown): value is Forecast {
-  return object(value) && object(value.weather) && optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) && optionalNumber(value.weather.visibility_m) && optionalNumber(value.weather.weather_code) &&
+  return object(value) && object(value.weather) && optionalNumber(value.weather.wind_mph) && optionalNumber(value.weather.rain_in_per_hour) && optionalNumber(value.weather.snow_in_per_hour) && optionalNumber(value.weather.visibility_m) && optionalNumber(value.weather.weather_code) && optionalNumber(value.weather.temperature_c) &&
     (typeof value.risk === "string" || value.risk === null) && strings(value.missing_weather);
 }
 function geometry(value: unknown): value is RouteGeometry {

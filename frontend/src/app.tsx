@@ -83,7 +83,7 @@ export function App(): ReactElement {
           <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
           <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
           <div className="fields">
-            <label>{text.departure}<input name="departure" type="datetime-local" required /></label>
+            <label>{text.departure}<input name="departure" type="datetime-local" required /><small>{text.browserTimeZone}: {Intl.DateTimeFormat().resolvedOptions().timeZone || text.unknownTimeZone}</small></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>
             <label>{text.interval}<select name="interval" defaultValue="25"><option value="10">10 {text.miles}</option><option value="25">25 {text.miles}</option><option value="50">50 {text.miles}</option></select></label>
           </div>
