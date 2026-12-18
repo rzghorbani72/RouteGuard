@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { TripPlan } from "../api/plan";
-import { createRequestCache } from "../api/requestCache";
+import { reverseGeocode } from "../api/locations";
+import { latestRadar } from "../api/radar";
 import { showRoutes } from "./mapRoutes";
 import { messages } from "../messages";
 import { type Location, type Target } from "./LocationField";
@@ -10,15 +11,6 @@ import { LocationPickerView } from "./LocationPickerView";
 import { useDeviceLocation } from "../hooks/useDeviceLocation";
 
 const text = messages.en;
-const cachedRadar = createRequestCache<string>(5 * 60_000, 1);
-const cachedReverseGeocode = createRequestCache<string | null>(10 * 60_000, 100);
-function parseRadarPath(value: unknown): string | null {
-  if (typeof value !== "object" || value === null || !("radar" in value)) return null;
-  const radar: unknown = value.radar;
-  if (typeof radar !== "object" || radar === null || !("past" in radar) || !Array.isArray(radar.past)) return null;
-  const frame: unknown = radar.past.at(-1);
-  return typeof frame === "object" && frame !== null && "path" in frame && typeof frame.path === "string" && frame.path.startsWith("/v2/radar/") ? frame.path : null;
-}
 function visiblePlace(map: maplibregl.Map, point: maplibregl.Point): Location | null {
   const layers = map.getStyle()?.layers.filter((layer) => layer.type === "symbol" && "source-layer" in layer && layer["source-layer"] === "place").map((layer) => layer.id) ?? [];
   if (!layers.length) return null;
@@ -85,13 +77,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
       if (disposed) return;
       mapReady.current = true;
       setMapError(false);
-      void cachedRadar("latest", async () => {
-        const response = await fetch("https://api.rainviewer.com/public/weather-maps.json");
-        if (!response.ok) throw new Error("Radar unavailable");
-        const path = parseRadarPath(await response.json());
-        if (!path) throw new Error("Radar unavailable");
-        return path;
-      }).then((path) => {
+      void latestRadar().then((path) => {
         if (disposed || map.getSource("weather-radar")) return;
         map.addSource("weather-radar", {
           type: "raster",
@@ -135,14 +121,7 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
       reverseTimers[selectedTarget] = setTimeout(() => {
         const controller = new AbortController();
         requests[selectedTarget] = controller;
-        const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-        void cachedReverseGeocode(params.toString(), async () => {
-            const response = await fetch(`/api/routing/reverse-geocode/?${params}`);
-            if (!response.ok) throw new Error("Place lookup unavailable");
-            const data: unknown = await response.json();
-            if (typeof data !== "object" || data === null || !("name" in data) || typeof data.name !== "string" || !data.name.trim()) return null;
-            return data.name.trim();
-          }).then((name) => {
+        void reverseGeocode({ latitude, longitude }).then((name) => {
             if (controller.signal.aborted || !name) return;
             const label = `${text.near} ${name}`;
             setLocation((current) => current === point ? { ...point, label } : current);

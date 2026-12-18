@@ -1,4 +1,6 @@
 import { messages } from "../messages";
+import { createRequestCache, RateLimitedError } from "./requestCache";
+import { queryKeys } from "./queryKeys";
 
 export type Point = { latitude: number; longitude: number };
 export type PlanRequest = {
@@ -73,7 +75,17 @@ function errorMessage(value: unknown): string | null {
   return null;
 }
 
+const cachedPlan = createRequestCache<TripPlan>(60_000, 10);
+
 export async function planTrip(input: PlanRequest, signal: AbortSignal): Promise<TripPlan> {
+  const departure = Date.parse(input.departure_at);
+  if (!Number.isFinite(departure) || departure < Date.now()) {
+    throw new Error(messages.en.invalidDeparture);
+  }
+  return cachedPlan(queryKeys.tripPlan(input), (requestSignal) => requestPlan(input, requestSignal), signal);
+}
+
+async function requestPlan(input: PlanRequest, signal: AbortSignal): Promise<TripPlan> {
   let response: Response;
   try {
     response = await fetch("/api/routing/plan/", {
@@ -97,10 +109,11 @@ export async function planTrip(input: PlanRequest, signal: AbortSignal): Promise
       const providers = { open_meteo: "Open-Meteo", tomorrow_io: "Tomorrow.io", graphhopper: "GraphHopper" } as const;
       const provider = data.provider;
       if (provider === "open_meteo" || provider === "tomorrow_io" || provider === "graphhopper") {
-        throw new Error(messages.en.apiRateLimited(providers[provider]));
+        throw new RateLimitedError(messages.en.apiRateLimited(providers[provider]), response.headers.get("Retry-After"));
       }
-      throw new Error(messages.en.providerRateLimited);
+      throw new RateLimitedError(messages.en.providerRateLimited, response.headers.get("Retry-After"));
     }
+    if (response.status === 429) throw new RateLimitedError(messages.en.providerRateLimited, response.headers.get("Retry-After"));
     throw new Error(errorMessage(data) ?? (response.status >= 500 ? messages.en.backendUnavailable : messages.en.unavailable));
   }
   if (!tripPlan(data)) throw new Error(messages.en.invalidResponse);

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
+from django.core.cache import caches
 from rest_framework.test import APIClient
 
 from routing.domain.checkpoints import RoutePoint
@@ -12,6 +13,7 @@ from routing.services import plan_trip
 
 class PlanApiTests(SimpleTestCase):
     def setUp(self):
+        caches["trip_plans"].clear()
         self.client = APIClient()
         self.body = {"origin": {"latitude": 0, "longitude": 0}, "destination": {"latitude": 0, "longitude": 0.1}, "departure_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(), "load_weight_lb": 1000, "sample_interval_miles": 25}
 
@@ -23,6 +25,18 @@ class PlanApiTests(SimpleTestCase):
                     response = self.client.post("/api/routing/plan/", {**self.body, **changes}, format="json")
                     self.assertEqual(response.status_code, 400)
             service.assert_not_called()
+
+    def test_identical_valid_requests_share_plan_but_changed_inputs_recalculate(self):
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip") as service, patch("routing.api.views.plan_data", return_value={"routes": []}) as representation:
+            for _ in range(2):
+                response = self.client.post("/api/routing/plan/", self.body, format="json")
+                self.assertEqual(response.status_code, 200)
+            service.assert_called_once()
+            representation.assert_called_once()
+            for changes in ({"load_weight_lb": 2000}, {"sample_interval_miles": 50}, {"departure_at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()}):
+                response = self.client.post("/api/routing/plan/", {**self.body, **changes}, format="json")
+                self.assertEqual(response.status_code, 200)
+            self.assertEqual(service.call_count, 4)
 
     def test_missing_key_and_provider_failure(self):
         with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": ""}):

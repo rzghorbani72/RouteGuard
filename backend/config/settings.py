@@ -38,6 +38,19 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "routeguard-providers",
+    },
+    "trip_plans": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "routeguard-trip-plans",
+        "TIMEOUT": 60,
+        "OPTIONS": {"MAX_ENTRIES": 10},
+    },
+}
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

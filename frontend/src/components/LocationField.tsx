@@ -1,42 +1,10 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import type { Point } from "../api/plan";
-import { createRequestCache } from "../api/requestCache";
+import { searchLocations, type Location } from "../api/locations";
 import { messages } from "../messages";
 
 const text = messages.en;
 export type Target = "origin" | "destination";
-export type Location = Point & { label: string };
-
-function parseLocations(value: unknown): Location[] {
-  if (typeof value !== "object" || value === null || !("results" in value)) return [];
-  const results: unknown = value.results;
-  if (!Array.isArray(results)) return [];
-  return results.flatMap((item: unknown) => {
-    if (typeof item !== "object" || item === null || !("name" in item) || !("latitude" in item) || !("longitude" in item)) return [];
-    if (typeof item.name !== "string" || typeof item.latitude !== "number" || !Number.isFinite(item.latitude) || item.latitude < -90 || item.latitude > 90 || typeof item.longitude !== "number" || !Number.isFinite(item.longitude) || item.longitude < -180 || item.longitude > 180) return [];
-    const region = "admin1" in item && typeof item.admin1 === "string" ? item.admin1 : "";
-    const country = "country" in item && typeof item.country === "string" ? item.country : "";
-    return [{ latitude: item.latitude, longitude: item.longitude, label: [item.name, region, country].filter(Boolean).join(", ") }];
-  });
-}
-
-
-const cachedSearch = createRequestCache<Location[]>(10 * 60_000, 100);
-let searchCooldownUntil = 0;
-
-function searchLocations(name: string): Promise<Location[]> {
-  return cachedSearch(name.toLowerCase(), async () => {
-    if (Date.now() < searchCooldownUntil) throw new Error(text.searchRateLimited);
-    const params = new URLSearchParams({ name, count: "5", language: "en", format: "json" });
-    const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`);
-    if (response.status === 429) {
-      searchCooldownUntil = Date.now() + 60_000;
-      throw new Error(text.searchRateLimited);
-    }
-    if (!response.ok) throw new Error(text.searchError);
-    return parseLocations(await response.json());
-  });
-}
+export type { Location } from "../api/locations";
 
 export function LocationField({ target, value, onSelect, onClear, onLocate, locating, locationError }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void; onLocate: () => void; locating: boolean; locationError: string }): ReactElement {
   const [query, setQuery] = useState("");

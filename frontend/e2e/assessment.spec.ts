@@ -187,6 +187,35 @@ test("shares repeated place searches across location fields", async ({ page }) =
   expect(searches).toBe(1);
 });
 
+test("reuses a completed trip query and fetches again when cargo changes", async ({ page }) => {
+  let requests = 0;
+  page.on("request", (request) => { if (request.url().endsWith("/api/routing/plan/") && request.method() === "POST") requests++; });
+  await plan(page);
+  await expect(page.getByText("3 routes found")).toBeVisible();
+  await page.getByRole("button", { name: /Find routes/ }).click();
+  await expect(page.getByText("3 routes found")).toBeVisible();
+  expect(requests).toBe(1);
+  await page.getByLabel("Cargo weight (lb)").fill("30000");
+  const response = page.waitForResponse((response) => response.url().endsWith("/api/routing/plan/") && response.request().method() === "POST");
+  await page.getByRole("button", { name: /Find routes/ }).click();
+  await response;
+  await expect(page.getByText("3 routes found")).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("reuses a rate-limited query during its cooldown", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/routing/plan/", async (route) => {
+    requests++;
+    await route.fulfill({ status: 429, json: { code: "weather_rate_limited", provider: "open_meteo", upstream_status: 429 }, headers: { "Retry-After": "60" } });
+  });
+  await plan(page);
+  await expect(page.getByRole("alert").filter({ hasText: "HTTP 429" })).toBeVisible();
+  await page.getByRole("button", { name: /Find routes/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "HTTP 429" })).toBeVisible();
+  expect(requests).toBe(1);
+});
+
 test("planner remains usable on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await plan(page, 30001, "50");

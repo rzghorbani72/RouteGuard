@@ -1,6 +1,9 @@
 import os
-from datetime import datetime
+from datetime import datetime, timezone
+from threading import Lock
 from typing import TypedDict, cast
+
+from django.core.cache import caches
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -12,7 +15,10 @@ from routing.domain.checkpoints import RoutePoint
 from routing.providers.graphhopper import RoutingProviderError
 from routing.providers.geocoding import GeocodingProviderError, reverse_geocode
 from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.provider_cache import cache_key
 from routing.services import plan_trip
+
+_plan_locks = tuple(Lock() for _ in range(16))
 
 
 def rate_limit_response(provider: str, code: str) -> Response:
@@ -48,11 +54,22 @@ class PlanView(APIView):
         # DRF validates these fields at runtime, but its type stubs do not
         # describe the shape of validated_data for this serializer.
         data = cast(PlanData, serializer.validated_data)
+        origin = RoutePoint(**data["origin"])
+        destination = RoutePoint(**data["destination"])
+        departure = data["departure_at"].astimezone(timezone.utc)
+        weight = data["load_weight_lb"]
+        interval = data["sample_interval_miles"]
+        query_key = cache_key("trip-plan-v1", origin, destination, departure, weight, interval, key, os.environ.get("TOMORROW_IO_API_KEY", "").strip())
+        plan_cache = caches["trip_plans"]
         try:
-            plan = plan_trip(
-                RoutePoint(**data["origin"]), RoutePoint(**data["destination"]),
-                data["departure_at"], data["load_weight_lb"], data["sample_interval_miles"], key,
-            )
+            # Requests for the same query wait for the first result and then
+            # reuse it. A small fixed set of locks keeps memory bounded.
+            with _plan_locks[int(query_key[-8:], 16) % len(_plan_locks)]:
+                payload = plan_cache.get(query_key)
+                if payload is None:
+                    plan = plan_trip(origin, destination, departure, weight, interval, key)
+                    payload = plan_data(plan)
+                    plan_cache.set(query_key, payload)
         except RoutingProviderError as error:
             if error.upstream_status == 429:
                 return rate_limit_response("graphhopper", "routing_rate_limited")
@@ -69,7 +86,7 @@ class PlanView(APIView):
             }, status=status.HTTP_502_BAD_GATEWAY)
         except ValueError as error:
             return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(plan_data(plan))
+        return Response(payload)
 
 
 class ReverseGeocodeView(APIView):

@@ -44,6 +44,7 @@ export const messages = {
     latitude: "Latitude",
     longitude: "Longitude",
     departure: "Departure date and time (your local time)",
+    invalidDeparture: "Choose a departure date and time in the future.",
     browserTimeZone: "Browser time zone",
     unknownTimeZone: "Unavailable",
     weight: "Cargo weight (lb)",
