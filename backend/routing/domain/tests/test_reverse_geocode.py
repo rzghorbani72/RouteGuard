@@ -4,6 +4,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from django.test import SimpleTestCase
+from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from routing.domain.checkpoints import RoutePoint
@@ -11,6 +12,9 @@ from routing.providers.geocoding import GeocodingProviderError, reverse_geocode
 
 
 class ReverseGeocodeTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
     def test_provider_returns_place_and_keeps_key_private(self):
         response = {"hits": [{"name": "Chicago", "city": "Chicago", "state": "Illinois", "country": "United States"}]}
         with patch("routing.providers.geocoding.urlopen", return_value=BytesIO(json.dumps(response).encode())):

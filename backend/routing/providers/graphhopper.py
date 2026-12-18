@@ -3,14 +3,19 @@
 import json
 from dataclasses import dataclass
 from math import isfinite
+from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from django.core.cache import cache
+
 from routing.domain.checkpoints import RoutePoint
+from routing.providers.provider_cache import cache_key, is_rate_limited, remember_rate_limit
 
 ROUTING_URL = "https://graphhopper.com/api/1/route"
 METERS_PER_MILE = 1609.344
+_route_lock = Lock()
 
 
 class RoutingProviderError(Exception):
@@ -73,6 +78,19 @@ def fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> t
         raise ValueError("A GraphHopper API key is required")
     if not _valid_point(origin) or not _valid_point(destination) or origin == destination:
         raise ValueError("Origin and destination must be distinct valid coordinates")
+    key = cache_key("graphhopper-route-v1", origin, destination, api_key)
+    with _route_lock:
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+        if is_rate_limited("graphhopper", api_key):
+            raise RoutingProviderError("GraphHopper is rate limited", upstream_status=429)
+        routes = _fetch_routes(origin, destination, api_key)
+        cache.set(key, routes, timeout=600)
+        return routes
+
+
+def _fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> tuple[ProviderRoute, ...]:
     query = urlencode([
         ("point", f"{origin.latitude},{origin.longitude}"),
         ("point", f"{destination.latitude},{destination.longitude}"),
@@ -87,6 +105,8 @@ def fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> t
         with urlopen(f"{ROUTING_URL}?{query}", timeout=15) as response:
             data = json.load(response)
     except HTTPError as exc:
+        if exc.code == 429:
+            remember_rate_limit("graphhopper", exc.headers, api_key)
         raise RoutingProviderError("Could not retrieve routes from the routing provider", upstream_status=exc.code) from None
     except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
         # Never include the request URL or upstream error text: either may contain the key.

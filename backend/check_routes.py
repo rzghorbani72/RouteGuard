@@ -4,6 +4,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import django
+
 from routing.domain.checkpoints import RoutePoint, sample_checkpoints
 from routing.providers.graphhopper import RoutingProviderError, fetch_routes
 
@@ -13,6 +15,9 @@ def main() -> int:
     if not key:
         print("Set GRAPHOPPER_API_KEY before running this check.")
         return 1
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+    os.environ.setdefault("DJANGO_DEBUG", "1")
+    django.setup()
     try:
         routes = fetch_routes(RoutePoint(41.8781, -87.6298), RoutePoint(42.3314, -83.0458), key)
         print(f"GraphHopper returned {len(routes)} route(s) for Chicago to Detroit.")

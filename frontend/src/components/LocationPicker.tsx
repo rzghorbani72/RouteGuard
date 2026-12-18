@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { TripPlan } from "../api/plan";
+import { createRequestCache } from "../api/requestCache";
 import { showRoutes } from "./mapRoutes";
 import { messages } from "../messages";
 import { type Location, type Target } from "./LocationField";
@@ -9,6 +10,8 @@ import { LocationPickerView } from "./LocationPickerView";
 import { useDeviceLocation } from "../hooks/useDeviceLocation";
 
 const text = messages.en;
+const cachedRadar = createRequestCache<string>(5 * 60_000, 1);
+const cachedReverseGeocode = createRequestCache<string | null>(10 * 60_000, 100);
 function parseRadarPath(value: unknown): string | null {
   if (typeof value !== "object" || value === null || !("radar" in value)) return null;
   const radar: unknown = value.radar;
@@ -40,6 +43,10 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
   const [mapError, setMapError] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const mapReady = useRef(false);
+  const routeOverlay = useRef<ReturnType<typeof showRoutes> | null>(null);
+  const displayRef = useRef({ selectedRoute, forecastHour });
+  displayRef.current = { selectedRoute, forecastHour };
   const targetRef = useRef<Target>(target);
   const planRef = useRef(plan);
   const fittedPlan = useRef<TripPlan | null>(null);
@@ -69,16 +76,23 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
       return;
     }
     mapRef.current = map;
+    mapReady.current = false;
     let disposed = false;
     setMapError(false);
     map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
-    map.on("load", () => { if (!disposed) setMapError(false); });
-    void fetch("https://api.rainviewer.com/public/weather-maps.json")
-      .then(async (response) => {
-        if (!response.ok) return;
+    map.once("load", () => {
+      if (disposed) return;
+      mapReady.current = true;
+      setMapError(false);
+      void cachedRadar("latest", async () => {
+        const response = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+        if (!response.ok) throw new Error("Radar unavailable");
         const path = parseRadarPath(await response.json());
-        if (!path || disposed || !map.isStyleLoaded()) return;
+        if (!path) throw new Error("Radar unavailable");
+        return path;
+      }).then((path) => {
+        if (disposed || map.getSource("weather-radar")) return;
         map.addSource("weather-radar", {
           type: "raster",
           tiles: [`https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`],
@@ -89,7 +103,8 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
         const firstRouteLayer = map.getStyle().layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
         map.addLayer({ id: "weather-radar", type: "raster", source: "weather-radar", paint: { "raster-opacity": 0.58 } }, firstRouteLayer);
       })
-      .catch(() => undefined);
+        .catch(() => undefined);
+    });
     map.on("click", ({ lngLat, point: screenPoint }) => {
       if (planRef.current) {
         const layers = planRef.current.routes.flatMap((_, index) => [`result-checkpoints-${index}`, `result-route-${index}`]).filter((id) => map.getLayer(id));
@@ -121,32 +136,39 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
         const controller = new AbortController();
         requests[selectedTarget] = controller;
         const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-        void fetch(`/api/routing/reverse-geocode/?${params}`, { signal: controller.signal })
-          .then(async (response) => {
-            if (!response.ok) return;
+        void cachedReverseGeocode(params.toString(), async () => {
+            const response = await fetch(`/api/routing/reverse-geocode/?${params}`);
+            if (!response.ok) throw new Error("Place lookup unavailable");
             const data: unknown = await response.json();
-            if (typeof data !== "object" || data === null || !("name" in data) || typeof data.name !== "string" || !data.name.trim()) return;
-            const label = `${text.near} ${data.name.trim()}`;
+            if (typeof data !== "object" || data === null || !("name" in data) || typeof data.name !== "string" || !data.name.trim()) return null;
+            return data.name.trim();
+          }).then((name) => {
+            if (controller.signal.aborted || !name) return;
+            const label = `${text.near} ${name}`;
             setLocation((current) => current === point ? { ...point, label } : current);
           })
           .catch(() => { /* Keep the selected coordinates if lookup is unavailable. */ });
       }, 400);
     });
-    return () => { disposed = true; Object.values(reverseTimers).forEach(clearTimeout); Object.values(requests).forEach((request) => request.abort()); markers.current.forEach((marker) => marker.remove()); markers.current = []; mapRef.current = null; map.remove(); };
+    return () => { disposed = true; Object.values(reverseTimers).forEach(clearTimeout); Object.values(requests).forEach((request) => request.abort()); routeOverlay.current?.dispose(); routeOverlay.current = null; markers.current.forEach((marker) => marker.remove()); markers.current = []; mapReady.current = false; mapRef.current = null; map.remove(); };
   }, []);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !plan) return;
-    let cleanup: (() => void) | undefined;
     const draw = () => {
-      cleanup = showRoutes(map, plan, selectedRoute, forecastHour, fittedPlan.current !== plan);
+      const { selectedRoute, forecastHour } = displayRef.current;
+      routeOverlay.current = showRoutes(map, plan, selectedRoute, forecastHour, fittedPlan.current !== plan);
       fittedPlan.current = plan;
     };
-    if (map.isStyleLoaded()) draw();
+    if (mapReady.current) draw();
     else map.once("load", draw);
-    return () => { map.off("load", draw); cleanup?.(); };
-  }, [plan, selectedRoute, forecastHour]);
+    return () => { map.off("load", draw); routeOverlay.current?.dispose(); routeOverlay.current = null; };
+  }, [plan]);
+
+  useEffect(() => {
+    routeOverlay.current?.update(selectedRoute, forecastHour);
+  }, [selectedRoute, forecastHour]);
 
   useEffect(() => {
     const map = mapRef.current;

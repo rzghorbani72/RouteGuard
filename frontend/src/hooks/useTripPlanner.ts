@@ -32,6 +32,7 @@ export function useTripPlanner() {
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (activeRequest.current) return;
     const data = new FormData(event.currentTarget);
     const coordinates = [
       "originLatitude",
@@ -46,7 +47,6 @@ export function useTripPlanner() {
 
     const value = (name: string): number => Number(data.get(name));
     const controller = new AbortController();
-    activeRequest.current?.abort();
     activeRequest.current = controller;
     setError("");
     setResult(null);
@@ -87,7 +87,10 @@ export function useTripPlanner() {
         setError(reason instanceof Error ? reason.message : text.unavailable);
       }
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
     }
   }
 

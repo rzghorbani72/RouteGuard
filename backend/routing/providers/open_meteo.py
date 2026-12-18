@@ -4,16 +4,22 @@ import json
 import logging
 from datetime import datetime, timezone
 from math import isfinite
+from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from django.core.cache import cache
+
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Weather
+from routing.providers.provider_cache import cache_key, is_rate_limited, remember_rate_limit
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 MAX_POINTS = 100
+CACHE_SECONDS = 600
 logger = logging.getLogger(__name__)
+_forecast_lock = Lock()
 
 
 class WeatherProviderError(Exception):
@@ -117,6 +123,21 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     for point in points:
         if not (isfinite(point.latitude) and isfinite(point.longitude) and -90 <= point.latitude <= 90 and -180 <= point.longitude <= 180):
             raise ValueError("Weather coordinates are invalid")
+    keys = {point: cache_key("open-meteo-forecast-v1", point) for point in points}
+    with _forecast_lock:
+        forecasts = cache.get_many(keys.values())
+        missing = tuple(point for point, key in keys.items() if key not in forecasts)
+        if missing:
+            if is_rate_limited("open_meteo"):
+                raise WeatherProviderError("Open-Meteo is rate limited", code="weather_rate_limited", upstream_status=429)
+            fresh = _fetch_uncached(missing)
+            entries = {keys[point]: data for point, data in zip(missing, fresh)}
+            cache.set_many(entries, timeout=CACHE_SECONDS)
+            forecasts.update(entries)
+        return tuple(forecasts[keys[point]] for point in points)
+
+
+def _fetch_uncached(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
     query = urlencode({
         "latitude": ",".join(str(point.latitude) for point in points),
         "longitude": ",".join(str(point.longitude) for point in points),
@@ -132,6 +153,8 @@ def fetch_forecasts(points: tuple[RoutePoint, ...]) -> tuple[object, ...]:
             data = json.load(response)
     except HTTPError as exc:
         logger.warning("Open-Meteo HTTP error: status=%s points=%s", exc.code, len(points))
+        if exc.code == 429:
+            remember_rate_limit("open_meteo", exc.headers)
         code = "weather_rate_limited" if exc.code == 429 else "weather_http_error"
         raise WeatherProviderError("Could not retrieve weather forecasts", code=code, upstream_status=exc.code) from None
     except URLError as exc:

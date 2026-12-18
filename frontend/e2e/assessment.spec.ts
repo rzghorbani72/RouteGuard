@@ -72,6 +72,8 @@ test("plans three routes through Django, shows risks and allows route selection"
 });
 
 test("forecast slider updates checkpoint weather independently of arrival risk", async ({ page }) => {
+  let planRequests = 0;
+  page.on("request", (request) => { if (request.url().endsWith("/api/routing/plan/") && request.method() === "POST") planRequests++; });
   await plan(page);
   const card = page.locator(".route-card").nth(1);
   await card.locator("summary").filter({ hasText: "Weather checkpoints" }).click();
@@ -88,6 +90,7 @@ test("forecast slider updates checkpoint weather independently of arrival risk",
   await expect(page.locator(".forecast-control").getByText("Forecast hour: +48h")).toBeVisible();
   await page.getByRole("button", { name: "At arrival" }).click();
   await expect(card.locator(".timeline-checkpoint").first()).toContainText("0.00 in/hr");
+  expect(planRequests).toBe(1);
 });
 
 test("incomplete weather is unassessed and prevents a recommendation", async ({ page }) => {
@@ -174,6 +177,14 @@ test("location search supports keyboard selection and clearing", async ({ page }
   await expect(input).toHaveValue("Chicago, Illinois, United States");
   await page.getByRole("button", { name: "Clear location: Origin" }).click();
   await expect(input).toHaveValue("");
+});
+
+test("shares repeated place searches across location fields", async ({ page }) => {
+  let searches = 0;
+  page.on("request", (request) => { if (request.url().startsWith("https://geocoding-api.open-meteo.com/")) searches++; });
+  await selectPlace(page, "Origin", "Chicago", "Chicago, Illinois, United States");
+  await selectPlace(page, "Destination", "Chicago", "Chicago Heights, Illinois, United States");
+  expect(searches).toBe(1);
 });
 
 test("planner remains usable on a narrow screen", async ({ page }) => {

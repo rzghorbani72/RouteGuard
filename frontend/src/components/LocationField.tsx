@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { Point } from "../api/plan";
+import { createRequestCache } from "../api/requestCache";
 import { messages } from "../messages";
 
 const text = messages.en;
@@ -19,6 +20,23 @@ function parseLocations(value: unknown): Location[] {
   });
 }
 
+
+const cachedSearch = createRequestCache<Location[]>(10 * 60_000, 100);
+let searchCooldownUntil = 0;
+
+function searchLocations(name: string): Promise<Location[]> {
+  return cachedSearch(name.toLowerCase(), async () => {
+    if (Date.now() < searchCooldownUntil) throw new Error(text.searchRateLimited);
+    const params = new URLSearchParams({ name, count: "5", language: "en", format: "json" });
+    const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`);
+    if (response.status === 429) {
+      searchCooldownUntil = Date.now() + 60_000;
+      throw new Error(text.searchRateLimited);
+    }
+    if (!response.ok) throw new Error(text.searchError);
+    return parseLocations(await response.json());
+  });
+}
 
 export function LocationField({ target, value, onSelect, onClear, onLocate, locating, locationError }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void; onLocate: () => void; locating: boolean; locationError: string }): ReactElement {
   const [query, setQuery] = useState("");
@@ -40,27 +58,24 @@ export function LocationField({ target, value, onSelect, onClear, onLocate, loca
   }, [value]);
   useEffect(() => {
     const name = query.trim();
-    if (value || name.length === 0) return;
-    const controller = new AbortController();
+    if (value || !name) return;
+    if (name.length < 2) { setError(text.searchShort); return; }
+    let active = true;
     const timer = setTimeout(() => {
       setLoading(true);
       setError("");
-      const params = new URLSearchParams({ name, count: "5", language: "en", format: "json" });
-      void fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: controller.signal })
-        .then(async (response) => {
-          if (!response.ok) throw new Error();
-          const data: unknown = await response.json();
-          const locations = parseLocations(data);
-          if (!controller.signal.aborted) {
+      void searchLocations(name)
+        .then((locations) => {
+          if (active) {
             setResults(locations);
             setActiveIndex(-1);
             setError(locations.length ? "" : name.length < 3 ? text.searchHint : text.searchEmpty);
           }
         })
-        .catch(() => { if (!controller.signal.aborted) setError(text.searchError); })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        .catch((reason: unknown) => { if (active) setError(reason instanceof Error && reason.message === text.searchRateLimited ? reason.message : text.searchError); })
+        .finally(() => { if (active) setLoading(false); });
     }, 400);
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => { clearTimeout(timer); active = false; };
   }, [query, value]);
 
   function selectLocation(location: Location): void {
@@ -76,7 +91,7 @@ export function LocationField({ target, value, onSelect, onClear, onLocate, loca
   return <fieldset className={`location-field location-${target}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}><legend><span className="location-symbol" aria-hidden="true">{target === "origin" ? text.originMarker : text.destinationMarker}</span>{target === "origin" ? text.origin : text.destination}</legend>
     <label className="sr-only" htmlFor={`${target}-search`}>{target === "origin" ? text.origin : text.destination}: {text.searchLabel}</label>
     <div className="search-container">
-      <div className="search-row"><input id={`${target}-search`} role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0 && !value} aria-activedescendant={open && !value && activeIndex >= 0 && activeIndex < results.length ? `${target}-option-${activeIndex}` : undefined} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setActiveIndex(-1); setError(""); setOpen(true); setQuery(event.target.value); onClear(); }} onKeyDown={(event) => {
+      <div className="search-row"><input id={`${target}-search`} role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0 && !value} aria-activedescendant={open && !value && activeIndex >= 0 && activeIndex < results.length ? `${target}-option-${activeIndex}` : undefined} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setActiveIndex(-1); setError(""); setOpen(true); setQuery(event.target.value); if (value || locating || locationError) onClear(); }} onKeyDown={(event) => {
         if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !value && results.length) { event.preventDefault(); setOpen(true); setActiveIndex((current) => event.key === "ArrowDown" ? (current + 1) % results.length : current <= 0 ? results.length - 1 : current - 1); }
         if (event.key === "Enter" && open && results.length && !value) { event.preventDefault(); selectLocation(results[activeIndex >= 0 ? activeIndex : 0]); }
         if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); setActiveIndex(-1); }

@@ -54,10 +54,12 @@ class TomorrowTests(SimpleTestCase):
 
     def test_rate_limit_is_reported_without_exposing_key(self):
         error = HTTPError("https://example.com/?apikey=secret", 429, "private upstream text", {}, None)
-        with patch("routing.providers.tomorrow.urlopen", side_effect=error):
+        with patch("routing.providers.tomorrow.urlopen", side_effect=error) as request:
             with self.assertLogs("routing.providers.tomorrow", level="WARNING") as logs:
-                with self.assertRaises(WeatherProviderError) as raised:
-                    fetch_forecasts((RoutePoint(38, 46),), "secret")
+                for _ in range(2):
+                    with self.assertRaises(WeatherProviderError) as raised:
+                        fetch_forecasts((RoutePoint(38, 46),), "secret")
+            request.assert_called_once()
         self.assertEqual(raised.exception.code, "weather_rate_limited")
         self.assertEqual(raised.exception.upstream_status, 429)
         self.assertEqual(raised.exception.provider, "tomorrow_io")

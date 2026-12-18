@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from django.test import SimpleTestCase
+from django.core.cache import cache
 
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Risk, assess_weather
@@ -13,6 +14,7 @@ from routing.providers.open_meteo import WeatherProviderError, fetch_forecasts, 
 
 class OpenMeteoTests(SimpleTestCase):
     def setUp(self):
+        cache.clear()
         self.data = {
             "utc_offset_seconds": 0,
             "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"},
@@ -81,10 +83,15 @@ class OpenMeteoTests(SimpleTestCase):
 
     def test_fetch_single_and_multiple_locations(self):
         point = RoutePoint(41.8, -87.6)
-        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps(self.data).encode())):
+        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps(self.data).encode())) as request:
             self.assertEqual(len(fetch_forecasts((point,))), 1)
-        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps([self.data, self.data]).encode())):
             self.assertEqual(len(fetch_forecasts((point, point))), 2)
+            request.assert_called_once()
+        another = RoutePoint(41.9, -87.5)
+        with patch("routing.providers.open_meteo.urlopen", return_value=BytesIO(json.dumps(self.data).encode())) as request:
+            self.assertEqual(len(fetch_forecasts((point, another))), 2)
+            self.assertIn("latitude=41.9", request.call_args.args[0])
+            self.assertNotIn("41.8", request.call_args.args[0])
         with self.assertRaises(ValueError):
             fetch_forecasts(())
 
@@ -97,6 +104,7 @@ class OpenMeteoTests(SimpleTestCase):
         )
         for error, expected, code, upstream_status in cases:
             with self.subTest(error=type(error).__name__):
+                cache.clear()
                 with patch("routing.providers.open_meteo.urlopen", side_effect=error):
                     with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
                         with self.assertRaises(WeatherProviderError) as raised:
@@ -105,6 +113,16 @@ class OpenMeteoTests(SimpleTestCase):
                 self.assertEqual(raised.exception.upstream_status, upstream_status)
                 self.assertIn(expected, logs.output[0])
                 self.assertNotIn("private", logs.output[0])
+
+    def test_rate_limit_cooldown_skips_another_provider_request(self):
+        point = RoutePoint(41.8, -87.6)
+        error = HTTPError("https://example.com", 429, "limit", {}, None)
+        with patch("routing.providers.open_meteo.urlopen", side_effect=error) as request:
+            for _ in range(2):
+                with self.assertRaises(WeatherProviderError) as raised:
+                    fetch_forecasts((point,))
+                self.assertEqual(raised.exception.upstream_status, 429)
+            request.assert_called_once()
 
     def test_malformed_forecast_logs_validation_stage(self):
         self.data["hourly_units"] = None

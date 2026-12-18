@@ -99,37 +99,64 @@ function segments(coordinates: [number, number][], checkpoints: Checkpoint[], ho
   for (let i = 1; i < coordinates.length; i++) cumulative.push(cumulative[i - 1] + distance(coordinates[i - 1], coordinates[i]));
   return checkpoints.slice(0, -1).map((start, index) => {
     const end = checkpoints[index + 1];
-    const a = pointRisk(start, hour), b = pointRisk(end, hour);
-    const risk = a === "unknown" || b === "unknown" ? "unknown" : levels[Math.max(levels.indexOf(a), levels.indexOf(b))];
+    const risk = segmentRisk(start, end, hour);
     const middle = coordinates.filter((_, i) => cumulative[i] > start.distance_miles && cumulative[i] < end.distance_miles);
     return { type: "Feature" as const, properties: { risk }, geometry: { type: "LineString" as const, coordinates: [[start.longitude, start.latitude], ...middle, [end.longitude, end.latitude]] } };
   });
 }
-export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: string | null, hour: number | null, fit: boolean): () => void {
+function segmentRisk(start: Checkpoint, end: Checkpoint, hour: number | null): string {
+  const a = pointRisk(start, hour), b = pointRisk(end, hour);
+  return a === "unknown" || b === "unknown" ? "unknown" : levels[Math.max(levels.indexOf(a), levels.indexOf(b))];
+}
+function pointFeatures(checkpoints: Checkpoint[], index: number, hour: number | null): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return { type: "FeatureCollection", features: checkpoints.map((point) => {
+    const data = hour === null ? point : point.forecast[hour];
+    return {
+      type: "Feature", geometry: { type: "Point", coordinates: [point.longitude, point.latitude] },
+      properties: { risk: visiblePointRisk(point, hour), icon: `weather-icon-${weatherIcon(point, hour)}`, description: `${text.route} ${index + 1} · ${hour === null ? text.eta : text.forecastHour}: ${hour === null ? new Date(point.eta).toLocaleString() : `+${hour}h`} · ${text.observedRisk}: ${data.risk ?? text.unknown} · ${data.missing_weather.length ? `${text.incompleteRisk} · ` : ""}${text.wind}: ${data.weather.wind_mph ?? text.unknown} mph · ${text.rain}: ${data.weather.rain_in_per_hour ?? text.unknown} in/hr · ${text.snow}: ${data.weather.snow_in_per_hour ?? text.unknown} in/hr` },
+    };
+  }) };
+}
+export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: string | null, hour: number | null, fit: boolean) {
   ensureWeatherIcons(map);
   const bounds = new maplibregl.LngLatBounds();
   const ids: string[] = [];
   const labels: { marker: maplibregl.Marker; element: HTMLElement; point: Checkpoint }[] = [];
-  const routes = [...plan.routes.entries()].sort((a, b) => Number(a[1].id === selectedId) - Number(b[1].id === selectedId));
-  for (const [index, route] of routes) {
+  const routeSegments = plan.routes.map((route) => segments(route.geometry.coordinates, route.checkpoints, hour));
+  for (const [index, route] of plan.routes.entries()) {
     const lineId = `result-route-${index}`, pointId = `result-checkpoints-${index}`;
     ids.push(lineId, pointId);
     route.geometry.coordinates.forEach((point) => bounds.extend(point));
     const selected = !selectedId || route.id === selectedId;
-    map.addSource(lineId, { type: "geojson", data: { type: "FeatureCollection", features: segments(route.geometry.coordinates, route.checkpoints, hour) } });
+    map.addSource(lineId, { type: "geojson", data: { type: "FeatureCollection", features: routeSegments[index] } });
     map.addLayer({ id: lineId, type: "line", source: lineId, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": colors, "line-width": selected ? 7 : 4, "line-opacity": selected ? 1 : 0.5 } });
-    map.addSource(pointId, { type: "geojson", data: { type: "FeatureCollection", features: route.checkpoints.map((point) => ({
-      type: "Feature", geometry: { type: "Point", coordinates: [point.longitude, point.latitude] },
-      properties: { risk: visiblePointRisk(point, hour), icon: `weather-icon-${weatherIcon(point, hour)}`, description: `${text.route} ${index + 1} · ${hour === null ? text.eta : text.forecastHour}: ${hour === null ? new Date(point.eta).toLocaleString() : `+${hour}h`} · ${text.observedRisk}: ${(hour === null ? point : point.forecast[hour]).risk ?? text.unknown} · ${(hour === null ? point : point.forecast[hour]).missing_weather.length ? `${text.incompleteRisk} · ` : ""}${text.wind}: ${(hour === null ? point : point.forecast[hour]).weather.wind_mph ?? text.unknown} mph · ${text.rain}: ${(hour === null ? point : point.forecast[hour]).weather.rain_in_per_hour ?? text.unknown} in/hr · ${text.snow}: ${(hour === null ? point : point.forecast[hour]).weather.snow_in_per_hour ?? text.unknown} in/hr` },
-    })) } });
+    map.addSource(pointId, { type: "geojson", data: pointFeatures(route.checkpoints, index, hour) });
     map.addLayer({ id: pointId, type: "circle", source: pointId, paint: { "circle-radius": selected ? 12 : 4, "circle-opacity": selected ? 1 : 0.5, "circle-stroke-opacity": selected ? 1 : 0.5, "circle-stroke-width": 2, "circle-stroke-color": "#ffffff", "circle-color": colors } });
-    if (selected) map.addLayer({ id: `${pointId}-icon`, type: "symbol", source: pointId, layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true } });
-    if (selected) for (const point of route.checkpoints) {
-      const element = checkpointLabel(point, hour);
-      const marker = new maplibregl.Marker({ element, anchor: "left", offset: [16, 0] }).setLngLat([point.longitude, point.latitude]).addTo(map);
-      labels.push({ marker, element, point });
+    map.addLayer({ id: `${pointId}-icon`, type: "symbol", source: pointId, layout: { "icon-image": ["get", "icon"], "icon-allow-overlap": true, "icon-ignore-placement": true, visibility: selected ? "visible" : "none" } });
+  }
+  function styleSelection(): void {
+    const routes = [...plan.routes.entries()].sort((a, b) => Number(a[1].id === selectedId) - Number(b[1].id === selectedId));
+    labels.splice(0).forEach(({ marker }) => marker.remove());
+    for (const [index, route] of routes) {
+      const lineId = `result-route-${index}`, pointId = `result-checkpoints-${index}`;
+      const selected = !selectedId || route.id === selectedId;
+      map.setPaintProperty(lineId, "line-width", selected ? 7 : 4);
+      map.setPaintProperty(lineId, "line-opacity", selected ? 1 : 0.5);
+      map.setPaintProperty(pointId, "circle-radius", selected ? 12 : 4);
+      map.setPaintProperty(pointId, "circle-opacity", selected ? 1 : 0.5);
+      map.setPaintProperty(pointId, "circle-stroke-opacity", selected ? 1 : 0.5);
+      map.setLayoutProperty(`${pointId}-icon`, "visibility", selected ? "visible" : "none");
+      map.moveLayer(lineId);
+      map.moveLayer(pointId);
+      map.moveLayer(`${pointId}-icon`);
+      if (selected) for (const point of route.checkpoints) {
+        const element = checkpointLabel(point, hour);
+        const marker = new maplibregl.Marker({ element, anchor: "left", offset: [16, 0] }).setLngLat([point.longitude, point.latitude]).addTo(map);
+        labels.push({ marker, element, point });
+      }
     }
   }
+  styleSelection();
   if (fit && !bounds.isEmpty()) map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 });
   const arrangeLabels = () => {
     const occupied: { left: number; top: number; right: number; bottom: number }[] = [];
@@ -145,5 +172,30 @@ export function showRoutes(map: maplibregl.Map, plan: TripPlan, selectedId: stri
   };
   arrangeLabels();
   map.on("moveend", arrangeLabels); map.on("resize", arrangeLabels);
-  return () => { map.off("moveend", arrangeLabels); map.off("resize", arrangeLabels); labels.forEach(({ marker }) => marker.remove()); for (const id of ids.reverse()) { if (map.getLayer(`${id}-icon`)) map.removeLayer(`${id}-icon`); if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } };
+  return {
+    update(nextSelectedId: string | null, nextHour: number | null) {
+      const hourChanged = hour !== nextHour;
+      const selectionChanged = selectedId !== nextSelectedId;
+      if (!hourChanged && !selectionChanged) return;
+      hour = nextHour;
+      selectedId = nextSelectedId;
+      if (hourChanged) {
+        for (const [index, route] of plan.routes.entries()) {
+          const features = routeSegments[index].map((feature, i) => ({ ...feature, properties: { risk: segmentRisk(route.checkpoints[i], route.checkpoints[i + 1], hour) } }));
+          map.getSource<maplibregl.GeoJSONSource>(`result-route-${index}`)?.setData({ type: "FeatureCollection", features });
+          map.getSource<maplibregl.GeoJSONSource>(`result-checkpoints-${index}`)?.setData(pointFeatures(route.checkpoints, index, hour));
+        }
+      }
+      if (selectionChanged) styleSelection();
+      else if (hourChanged) for (const { element, point } of labels) {
+        element.replaceChildren(...checkpointLabel(point, hour).childNodes);
+      }
+      arrangeLabels();
+    },
+    dispose() {
+      map.off("moveend", arrangeLabels); map.off("resize", arrangeLabels);
+      labels.forEach(({ marker }) => marker.remove());
+      for (const id of ids.reverse()) { if (map.getLayer(`${id}-icon`)) map.removeLayer(`${id}-icon`); if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); }
+    },
+  };
 }

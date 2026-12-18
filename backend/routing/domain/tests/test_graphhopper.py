@@ -5,6 +5,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
+from django.core.cache import cache
 
 from routing.domain.checkpoints import RoutePoint, sample_checkpoints
 from routing.providers.graphhopper import RoutingProviderError, fetch_routes, parse_routes
@@ -13,6 +14,7 @@ from datetime import datetime, timezone
 
 class GraphHopperTests(SimpleTestCase):
     def setUp(self):
+        cache.clear()
         self.path = {"distance": 16093.44, "time": 1200000, "points": {"type": "LineString", "coordinates": [[-87.63, 41.88], [-87.4, 41.9]]}}
 
     def test_normalizes_and_samples_response(self):
@@ -27,6 +29,8 @@ class GraphHopperTests(SimpleTestCase):
     def test_request_parameters_and_partial_alternatives(self):
         with patch("routing.providers.graphhopper.urlopen", return_value=BytesIO(json.dumps({"paths": [self.path]}).encode())) as request:
             routes = fetch_routes(RoutePoint(41.88, -87.63), RoutePoint(42.33, -83.05), "test-key")
+            self.assertEqual(routes, fetch_routes(RoutePoint(41.88, -87.63), RoutePoint(42.33, -83.05), "test-key"))
+            request.assert_called_once()
         params = parse_qs(urlparse(request.call_args.args[0]).query)
         self.assertEqual(params["point"], ["41.88,-87.63", "42.33,-83.05"])
         self.assertEqual(params["alternative_route.max_paths"], ["3"])
@@ -46,9 +50,11 @@ class GraphHopperTests(SimpleTestCase):
 
     def test_http_429_is_preserved(self):
         error = HTTPError("https://example.com/?key=secret", 429, "private upstream text", {}, None)
-        with patch("routing.providers.graphhopper.urlopen", side_effect=error):
-            with self.assertRaises(RoutingProviderError) as caught:
-                fetch_routes(RoutePoint(0, 0), RoutePoint(1, 1), "secret")
+        with patch("routing.providers.graphhopper.urlopen", side_effect=error) as request:
+            for _ in range(2):
+                with self.assertRaises(RoutingProviderError) as caught:
+                    fetch_routes(RoutePoint(0, 0), RoutePoint(1, 1), "secret")
+            request.assert_called_once()
         self.assertEqual(caught.exception.upstream_status, 429)
         self.assertNotIn("secret", str(caught.exception))
 

@@ -129,6 +129,7 @@ export const messages = {
     searchShort: "Enter at least two characters.",
     searchEmpty: "No matching places found.",
     searchError: "Location search is unavailable. Try again or choose a point on the map.",
+    searchRateLimited: "Place search has reached its request limit (HTTP 429). Try again later or choose a point on the map.",
     selectedLocation: "Selected",
     noLocation: "No location selected yet.",
     currentLocation: "Use my current location",

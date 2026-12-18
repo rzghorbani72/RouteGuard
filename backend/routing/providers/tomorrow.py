@@ -4,8 +4,8 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from hashlib import sha256
 from math import isfinite
+from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -16,11 +16,14 @@ from django.core.cache import cache
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Weather
 from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.provider_cache import cache_key, is_rate_limited, remember_rate_limit
 
 FORECAST_URL = "https://api.tomorrow.io/v4/weather/forecast"
 MAX_POINTS = 25
 CACHE_SECONDS = 600
 logger = logging.getLogger(__name__)
+_forecast_lock = Lock()
+_next_request = 0.0
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> TomorrowFor
             data = json.load(response)
     except HTTPError as exc:
         logger.warning("Tomorrow.io HTTP error: status=%s", exc.code)
+        if exc.code == 429:
+            remember_rate_limit("tomorrow_io", exc.headers, api_key)
         code = "weather_rate_limited" if exc.code == 429 else "weather_http_error"
         raise WeatherProviderError("Could not retrieve Tomorrow.io forecasts", code=code, upstream_status=exc.code, provider="tomorrow_io") from None
     except (URLError, TimeoutError, OSError):
@@ -106,18 +111,25 @@ def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> TomorrowFor
 def fetch_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[TomorrowForecast, ...]:
     if len(points) > MAX_POINTS:
         raise ValueError("Tomorrow.io's free plan supports up to 25 checkpoints per trip; choose a wider interval or a shorter trip.")
+    with _forecast_lock:
+        return _fetch_cached_forecasts(points, api_key)
+
+
+def _fetch_cached_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[TomorrowForecast, ...]:
+    global _next_request
     results = []
     deadline = monotonic() + 15
-    next_request = monotonic()
     for point in points:
-        key = "tomorrow-forecast-v1:" + sha256(repr(point).encode()).hexdigest()
+        key = cache_key("tomorrow-forecast-v1", point)
         forecast = cache.get(key)
         if forecast is None:
-            sleep(max(0, next_request - monotonic()))
+            if is_rate_limited("tomorrow_io", api_key):
+                raise WeatherProviderError("Tomorrow.io is rate limited", code="weather_rate_limited", upstream_status=429, provider="tomorrow_io")
+            sleep(max(0, _next_request - monotonic()))
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise WeatherProviderError("Tomorrow.io forecast requests timed out", code="weather_timeout", provider="tomorrow_io")
-            next_request = monotonic() + 0.4
+            _next_request = monotonic() + 0.4
             forecast = _fetch_point(point, api_key, min(5, remaining))
             cache.set(key, forecast, CACHE_SECONDS)
         results.append(forecast)
