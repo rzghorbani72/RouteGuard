@@ -13,7 +13,7 @@ const markerLegend: { icon: WeatherSymbol; label: string }[] = [
 ];
 
 function MarkerLegend() {
-  return <div className="weather-symbols"><strong>{text.weatherMarkerLegend}</strong><ul>{markerLegend.map(({ icon, label }) => <li key={icon}><span className="weather-symbol-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{weatherSymbols[icon].map((path) => <path key={path} d={path} />)}</svg></span><span>{label}</span></li>)}</ul><p>{text.markerColorNote}</p></div>;
+  return <details className="weather-symbols"><summary>{text.weatherMarkerLegend}</summary><ul>{markerLegend.map(({ icon, label }) => <li key={icon}><span className="weather-symbol-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{weatherSymbols[icon].map((path) => <path key={path} d={path} />)}</svg></span><span>{label}</span></li>)}</ul><p>{text.markerColorNote}</p></details>;
 }
 
 function riskName(risk: string): string {
@@ -77,10 +77,10 @@ function RouteCard({ route, index, recommended, selected, onSelect, hour }: { ro
 
 export function RouteResults({ plan, selectedRoute, onSelectRoute, forecastHour, onForecastHour }: { plan: TripPlan; selectedRoute: string | null; onSelectRoute: (id: string) => void; forecastHour: number | null; onForecastHour: (hour: number | null) => void }) {
   return <section className="results-card" aria-labelledby="results-heading">
-    <div className="results-heading"><div><p className="section-kicker">{text.analysisLabel}</p><h2 id="results-heading">{text.results}</h2><p>{text.analysisDescription}</p></div><span className="result-count">{plan.routes.length} {text.routesLabel}</span></div>
+    <div className="results-heading"><div><h2 id="results-heading">{text.results}</h2></div><span className="result-count">{plan.routes.length} {text.routesLabel}</span></div>
     {plan.recommended_route_id === null && <p className="recommendation-warning">{text.noRecommendation}</p>}
     <div className="forecast-control"><strong>{text.forecastTimeline}</strong><p>{text.forecastDescription}</p><div className="forecast-modes"><button type="button" aria-pressed={forecastHour === null} onClick={() => onForecastHour(null)}>{text.arrivalWeather}</button><button type="button" aria-pressed={forecastHour !== null} onClick={() => onForecastHour(forecastHour ?? 0)}>{text.forecastSnapshot}</button></div><label htmlFor="forecast-hour">{text.forecastHour}: {forecastHour === null ? text.arrivalWeather : `+${forecastHour}h`}</label><input id="forecast-hour" type="range" min="0" max="48" step="1" value={forecastHour ?? 0} onChange={(event) => onForecastHour(Number(event.target.value))} /><div className="forecast-range"><span>0h</span><span>24h</span><span>48h</span></div>{forecastHour !== null && plan.forecast_start && <time>{new Date(Date.parse(plan.forecast_start) + forecastHour * 3600000).toLocaleString()}</time>}</div>
-    <p className="segment-note">{text.segmentRiskNote} {text.riskScope}</p>
+    <p className="segment-note">{text.riskScope}</p>
     <div className="route-grid">{plan.routes.map((route, index) => <RouteCard key={route.id} route={route} index={index} recommended={route.id === plan.recommended_route_id} selected={route.id === selectedRoute} onSelect={() => onSelectRoute(route.id)} hour={forecastHour} />)}</div>
     <details className="limitations"><summary>{text.limitations}</summary><ul>{plan.limitations.map((item) => <li key={item}>{item}</li>)}</ul></details>
   </section>;

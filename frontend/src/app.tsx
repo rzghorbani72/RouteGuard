@@ -76,12 +76,12 @@ export function App(): ReactElement {
         </a>
         <span className="header-note"><span aria-hidden="true">✳</span> {text.brandTagline}</span>
       </header>
-      <section className="planner-card" aria-labelledby="trip-heading">
-        <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1><p>{text.plannerDescription}</p></div></div>
+      <aside className="planner-card" aria-labelledby="trip-heading">
+        <div className="section-heading"><div><h1 id="trip-heading">{text.directions}</h1></div></div>
         <div className="route-notice"><span aria-hidden="true">ⓘ</span><p>{text.truckRouteNotice}</p></div>
         <form onSubmit={submit}>
-          <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><p>{text.privacyNote}</p><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
-          <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p><p>{text.detailsHint}</p></div>
+          <LocationPicker plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onLocationsChange={() => setResult(null)} actions={<><div className="form-footer"><button className="primary-button" type="submit" disabled={loading}>{loading ? text.loading : text.submit} <span aria-hidden="true">↗</span></button></div>{error && <p role="alert" className="error">{error}</p>}</>}>
+          <div className="trip-details-heading"><p className="form-kicker panel-kicker">{text.detailsSection}</p></div>
           <div className="fields">
             <label>{text.departure}<input name="departure" type="datetime-local" required /><small>{text.browserTimeZone}: {Intl.DateTimeFormat().resolvedOptions().timeZone || text.unknownTimeZone}</small></label>
             <label>{text.weight}<input name="weight" type="number" min="0" step="any" required /></label>
@@ -89,7 +89,7 @@ export function App(): ReactElement {
           </div>
           </LocationPicker>
         </form>
-      </section>
+      </aside>
       {result && <RouteResults plan={result} selectedRoute={selectedRoute} onSelectRoute={setSelectedRoute} forecastHour={forecastHour} onForecastHour={setForecastHour} />}
     </main>
     {loading && <div className="planning-screen" role="dialog" aria-modal="true" aria-labelledby="planning-title" onKeyDown={(event) => { if (event.key === "Escape") cancelPlanning(); }}>

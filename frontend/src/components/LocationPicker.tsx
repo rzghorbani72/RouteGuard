@@ -113,7 +113,7 @@ function LocationField({ target, value, onSelect, onClear, onLocate, locating, l
     </div>
     <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
     {locationError && <p className="location-error" role="alert">{locationError}</p>}
-    <p className="location-status" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label} (${value.latitude.toFixed(5)}, ${value.longitude.toFixed(5)})` : text.noLocation}</p>
+    <p className="sr-only" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label}` : text.noLocation}</p>
   </fieldset>;
 }
 
