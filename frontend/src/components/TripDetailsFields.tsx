@@ -13,12 +13,21 @@ export function TripDetailsFields() {
           {text.departure}
           <input name="departure" type="datetime-local" required />
           <small>
-            {text.browserTimeZone}: {Intl.DateTimeFormat().resolvedOptions().timeZone || text.unknownTimeZone}
+            {text.browserTimeZone}:{" "}
+            {Intl.DateTimeFormat().resolvedOptions().timeZone ||
+              text.unknownTimeZone}
           </small>
         </label>
         <label>
           {text.weight}
-          <input name="weight" type="number" min="0" step="any" required />
+          <input
+            name="weight"
+            type="number"
+            min="0"
+            defaultValue="1000"
+            step="any"
+            required
+          />
         </label>
         <label>
           {text.interval}
