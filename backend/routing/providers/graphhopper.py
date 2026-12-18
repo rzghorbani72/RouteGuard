@@ -16,6 +16,10 @@ METERS_PER_MILE = 1609.344
 class RoutingProviderError(Exception):
     """The provider could not return a usable response."""
 
+    def __init__(self, message: str, *, upstream_status: int | None = None):
+        super().__init__(message)
+        self.upstream_status = upstream_status
+
 
 @dataclass(frozen=True)
 class ProviderRoute:
@@ -82,7 +86,9 @@ def fetch_routes(origin: RoutePoint, destination: RoutePoint, api_key: str) -> t
     try:
         with urlopen(f"{ROUTING_URL}?{query}", timeout=15) as response:
             data = json.load(response)
-    except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+    except HTTPError as exc:
+        raise RoutingProviderError("Could not retrieve routes from the routing provider", upstream_status=exc.code) from None
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError):
         # Never include the request URL or upstream error text: either may contain the key.
         raise RoutingProviderError("Could not retrieve routes from the routing provider") from None
     return parse_routes(data)

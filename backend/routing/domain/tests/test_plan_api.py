@@ -32,17 +32,21 @@ class PlanApiTests(SimpleTestCase):
             self.assertEqual(response.status_code, 502)
             self.assertNotIn("secret", str(response.json()))
 
-    def test_weather_failure_response_exposes_safe_diagnostics(self):
-        error = WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=429)
-        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", side_effect=error):
-            response = self.client.post("/api/routing/plan/", self.body, format="json")
-        self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json(), {
-            "detail": "The weather provider is unavailable or returned invalid data.",
-            "code": "weather_rate_limited",
-            "upstream_status": 429,
-            "validation_stage": None,
-        })
+    def test_rate_limit_response_identifies_provider(self):
+        cases = (
+            (WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=429), "open_meteo", "weather_rate_limited"),
+            (WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=429, provider="tomorrow_io"), "tomorrow_io", "weather_rate_limited"),
+            (RoutingProviderError("private upstream message", upstream_status=429), "graphhopper", "routing_rate_limited"),
+        )
+        for error, provider, code in cases:
+            with self.subTest(provider=provider):
+                with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", side_effect=error):
+                    response = self.client.post("/api/routing/plan/", self.body, format="json")
+                self.assertEqual(response.status_code, 429)
+                self.assertEqual(response.json()["provider"], provider)
+                self.assertEqual(response.json()["code"], code)
+                self.assertEqual(response.json()["upstream_status"], 429)
+                self.assertNotIn("private", str(response.json()))
 
     def test_response_includes_geometry_risk_and_missing_weather(self):
         departure = datetime.fromisoformat(self.body["departure_at"])

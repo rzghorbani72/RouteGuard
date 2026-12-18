@@ -13,7 +13,7 @@ export type Forecast = { weather: Weather; risk: string | null; missing_weather:
 export type Checkpoint = Point & { distance_miles: number; eta: string; weather: Weather; risk: string | null; missing_weather: string[]; forecast: Forecast[] };
 export type RouteGeometry = { type: "LineString"; coordinates: [number, number][] };
 export type Route = { id: string; geometry: RouteGeometry; distance_miles: number; duration_seconds: number; eligible: boolean; miles_by_risk: Record<string, number>; checkpoints: Checkpoint[] };
-export type TripPlan = { routes: Route[]; recommended_route_id: string | null; limitations: string[]; forecast_start: string | null };
+export type TripPlan = { routes: Route[]; recommended_route_id: string | null; limitations: string[]; forecast_start: string | null; weather_source?: "open_meteo" | "tomorrow_io" };
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -52,6 +52,7 @@ function route(value: unknown): value is Route {
 }
 function tripPlan(value: unknown): value is TripPlan {
   return object(value) && Array.isArray(value.routes) && value.routes.every(route) &&
+    (value.weather_source === undefined || value.weather_source === "open_meteo" || value.weather_source === "tomorrow_io") &&
     (typeof value.recommended_route_id === "string" || value.recommended_route_id === null) && strings(value.limitations) &&
     (value.forecast_start === null || (typeof value.forecast_start === "string" && Number.isFinite(Date.parse(value.forecast_start))));
 }
@@ -92,6 +93,14 @@ export async function planTrip(input: PlanRequest, signal: AbortSignal): Promise
     // Proxies and servers may return an empty or non-JSON error response.
   }
   if (!response.ok) {
+    if (object(data) && (data.code === "weather_rate_limited" || data.code === "routing_rate_limited")) {
+      const providers = { open_meteo: "Open-Meteo", tomorrow_io: "Tomorrow.io", graphhopper: "GraphHopper" } as const;
+      const provider = data.provider;
+      if (provider === "open_meteo" || provider === "tomorrow_io" || provider === "graphhopper") {
+        throw new Error(messages.en.apiRateLimited(providers[provider]));
+      }
+      throw new Error(messages.en.providerRateLimited);
+    }
     throw new Error(errorMessage(data) ?? (response.status >= 500 ? messages.en.backendUnavailable : messages.en.unavailable));
   }
   if (!tripPlan(data)) throw new Error(messages.en.invalidResponse);

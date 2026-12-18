@@ -1,7 +1,7 @@
 import json
 from io import BytesIO
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase
@@ -43,6 +43,14 @@ class GraphHopperTests(SimpleTestCase):
             with self.assertRaises(RoutingProviderError) as caught:
                 fetch_routes(RoutePoint(0, 0), RoutePoint(1, 1), "secret-key")
         self.assertNotIn("secret-key", str(caught.exception))
+
+    def test_http_429_is_preserved(self):
+        error = HTTPError("https://example.com/?key=secret", 429, "private upstream text", {}, None)
+        with patch("routing.providers.graphhopper.urlopen", side_effect=error):
+            with self.assertRaises(RoutingProviderError) as caught:
+                fetch_routes(RoutePoint(0, 0), RoutePoint(1, 1), "secret")
+        self.assertEqual(caught.exception.upstream_status, 429)
+        self.assertNotIn("secret", str(caught.exception))
 
     def test_invalid_request(self):
         with self.assertRaises(ValueError):

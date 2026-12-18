@@ -77,10 +77,13 @@ def plan_data(plan: TripPlan) -> dict:
     ]
     if len(routes) < 3:
         limitations.append("Fewer than three distinct routes were returned.")
+    if plan.weather_source == "tomorrow_io":
+        limitations.append("Tomorrow.io uses hourly rain and snow intensity estimates at forecast timestamps.")
 
     return {
         "routes": routes,
         "recommended_route_id": plan.recommended_route_id,
         "forecast_start": first_checkpoint.location.eta.isoformat() if first_checkpoint else None,
+        "weather_source": plan.weather_source,
         "limitations": limitations,
     }

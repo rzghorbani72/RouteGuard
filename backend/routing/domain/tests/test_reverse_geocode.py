@@ -1,7 +1,7 @@
 import json
 from io import BytesIO
 from unittest.mock import patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from django.test import SimpleTestCase
 from rest_framework.test import APIClient
@@ -34,3 +34,11 @@ class ReverseGeocodeTests(SimpleTestCase):
             self.assertEqual(client.get("/api/routing/reverse-geocode/", {"latitude": 0, "longitude": 0}).status_code, 503)
         with patch("routing.providers.geocoding.urlopen", return_value=BytesIO(b'{"hits": []}')):
             self.assertIsNone(reverse_geocode(RoutePoint(0, 0), "key"))
+
+    def test_rate_limit_response(self):
+        error = HTTPError("https://example.com/?key=secret", 429, "private upstream text", {}, None)
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.providers.geocoding.urlopen", side_effect=error):
+            response = APIClient().get("/api/routing/reverse-geocode/", {"latitude": 0, "longitude": 0})
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json()["provider"], "graphhopper")
+        self.assertEqual(response.json()["code"], "geocoding_rate_limited")

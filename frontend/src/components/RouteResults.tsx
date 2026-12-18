@@ -77,6 +77,13 @@ export function RouteResults({
         )}
       </div>
       <p className="segment-note">{text.riskScope}</p>
+      <p className="segment-note">
+        {plan.weather_source === "tomorrow_io" ? (
+          <a href="https://www.tomorrow.io/" target="_blank" rel="noreferrer">{text.tomorrowForecastAttribution}</a>
+        ) : (
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.openMeteoForecastAttribution}</a>
+        )}
+      </p>
       <div className="route-grid">
         {plan.routes.map((route, index) => (
           <RouteCard

@@ -1,12 +1,13 @@
 from datetime import datetime, timedelta, timezone
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 
 from routing.domain.checkpoints import RoutePoint
-from routing.domain.risk import Risk
+from routing.domain.risk import Risk, Weather
 from routing.providers.graphhopper import ProviderRoute
 from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.tomorrow import TomorrowForecast
 from routing.services import plan_trip
 
 
@@ -73,3 +74,11 @@ class PlanTripTests(SimpleTestCase):
         self.weather_provider.side_effect = None
         with self.assertRaises(WeatherProviderError):
             self.plan()
+
+    def test_configured_tomorrow_provider_uses_same_risk_rules(self):
+        forecast = TomorrowForecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))))
+        with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key"}), patch("routing.services.fetch_tomorrow_forecasts", side_effect=lambda points, api_key: tuple(forecast for _ in points)):
+            result = self.plan(weather_provider=None, load_weight_lb=30001)
+        self.assertEqual(result.weather_source, "tomorrow_io")
+        self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.NO_TRAVEL)
+        self.assertIsNone(result.recommended_route_id)

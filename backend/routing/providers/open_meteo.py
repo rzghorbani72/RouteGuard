@@ -22,11 +22,13 @@ class WeatherProviderError(Exception):
     def __init__(
         self, message: str, *, code: str = "weather_invalid_forecast",
         upstream_status: int | None = None, validation_stage: str | None = None,
+        provider: str = "open_meteo",
     ):
         super().__init__(message)
         self.code = code
         self.upstream_status = upstream_status
         self.validation_stage = validation_stage
+        self.provider = provider
 
 
 def _measurement(value: object) -> float | None:
