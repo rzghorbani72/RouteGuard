@@ -121,6 +121,7 @@ export const messages = {
     searchLabel: "City or place name",
     geocodingAttribution: "Place search by Open-Meteo",
     tomorrowForecastAttribution: "Forecasts by Tomorrow.io",
+    weatherApiForecastAttribution: "Forecasts by WeatherAPI.com",
     openMeteoForecastAttribution: "Forecasts by Open-Meteo",
     search: "Search",
     searching: "Searching…",

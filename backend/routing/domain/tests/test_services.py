@@ -77,8 +77,16 @@ class PlanTripTests(SimpleTestCase):
 
     def test_uses_open_meteo_even_with_tomorrow_key(self):
         forecast = Forecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))), source="open_meteo")
-        with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key"}), patch("routing.services.fetch_forecasts", side_effect=lambda points: tuple(forecast for _ in points)):
+        with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key", "WEATHER_IO_API_KEY": ""}), patch("routing.services.fetch_forecasts", side_effect=lambda points: tuple(forecast for _ in points)):
             result = self.plan(weather_provider=None, load_weight_lb=30001)
         self.assertEqual(result.weather_source, "open_meteo")
         self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.NO_TRAVEL)
         self.assertIsNone(result.recommended_route_id)
+
+    def test_selects_weatherapi_when_key_is_configured(self):
+        forecast = Forecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))), source="weatherapi")
+        with patch.dict("os.environ", {"WEATHER_IO_API_KEY": "test-key"}), patch("routing.services.fetch_weatherapi_forecasts", side_effect=lambda points, api_key: tuple(forecast for _ in points)) as provider:
+            result = self.plan(weather_provider=None, load_weight_lb=30001)
+        self.assertEqual(provider.call_args.kwargs["api_key"], "test-key")
+        self.assertEqual(result.weather_source, "weatherapi")
+        self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.NO_TRAVEL)

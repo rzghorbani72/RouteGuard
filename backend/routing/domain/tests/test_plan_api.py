@@ -48,6 +48,7 @@ class PlanApiTests(SimpleTestCase):
         cases = (
             (WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=429), "open_meteo", "weather_rate_limited"),
             (WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=429, provider="tomorrow_io"), "tomorrow_io", "weather_rate_limited"),
+            (WeatherProviderError("private upstream message", code="weather_rate_limited", upstream_status=403, provider="weatherapi"), "weatherapi", "weather_rate_limited"),
             (RoutingProviderError("private upstream message", upstream_status=429), "graphhopper", "routing_rate_limited"),
         )
         for error, provider, code in cases:
@@ -57,7 +58,7 @@ class PlanApiTests(SimpleTestCase):
                 self.assertEqual(response.status_code, 429)
                 self.assertEqual(response.json()["provider"], provider)
                 self.assertEqual(response.json()["code"], code)
-                self.assertEqual(response.json()["upstream_status"], 429)
+                self.assertEqual(response.json()["upstream_status"], error.upstream_status)
                 self.assertNotIn("private", str(response.json()))
 
     def test_response_includes_geometry_risk_and_missing_weather(self):

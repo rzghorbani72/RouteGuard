@@ -28,13 +28,13 @@ class ValidatedPlanRequest(TypedDict):
     sample_interval_miles: int
 
 
-def rate_limit_response(provider: str, code: str) -> Response:
-    names = {"open_meteo": "Open-Meteo", "tomorrow_io": "Tomorrow.io", "graphhopper": "GraphHopper"}
+def rate_limit_response(provider: str, code: str, upstream_status: int | None = 429) -> Response:
+    names = {"open_meteo": "Open-Meteo", "tomorrow_io": "Tomorrow.io", "weatherapi": "WeatherAPI", "graphhopper": "GraphHopper"}
     return Response({
         "detail": f"{names[provider]} has reached its request limit (HTTP 429). Please try again later.",
         "code": code,
         "provider": provider,
-        "upstream_status": 429,
+        "upstream_status": upstream_status,
     }, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
 
@@ -60,8 +60,8 @@ class TripPlanView(APIView):
                 return rate_limit_response("graphhopper", "routing_rate_limited")
             return Response({"detail": "The routing provider is unavailable or returned invalid data."}, status=status.HTTP_502_BAD_GATEWAY)
         except WeatherProviderError as error:
-            if error.upstream_status == 429:
-                return rate_limit_response(error.provider, error.code)
+            if error.code == "weather_rate_limited" or error.upstream_status == 429:
+                return rate_limit_response(error.provider, error.code, error.upstream_status)
             return Response({
                 "detail": "The weather provider is unavailable or returned invalid data.",
                 "code": error.code,

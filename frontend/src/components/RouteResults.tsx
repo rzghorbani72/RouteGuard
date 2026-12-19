@@ -4,6 +4,11 @@ import { messages } from "../messages";
 import { RouteCard } from "./RouteCard";
 
 const text = messages.en;
+const forecastSources = {
+  open_meteo: { url: "https://open-meteo.com/", label: text.openMeteoForecastAttribution },
+  tomorrow_io: { url: "https://www.tomorrow.io/", label: text.tomorrowForecastAttribution },
+  weatherapi: { url: "https://www.weatherapi.com/", label: text.weatherApiForecastAttribution },
+};
 
 export function RouteResults({
   plan,
@@ -18,6 +23,7 @@ export function RouteResults({
   forecastHour: number | null;
   onForecastHour: (hour: number | null) => void;
 }) {
+  const forecastSource = forecastSources[plan.weather_source ?? "open_meteo"];
   return (
     <section className="results-card" aria-labelledby="results-heading">
       <div className="results-heading">
@@ -80,15 +86,9 @@ export function RouteResults({
       </div>
       <p className="segment-note">{text.riskScope}</p>
       <p className="segment-note">
-        {plan.weather_source === "tomorrow_io" ? (
-          <a href="https://www.tomorrow.io/" target="_blank" rel="noreferrer">
-            {text.tomorrowForecastAttribution}
-          </a>
-        ) : (
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-            {text.openMeteoForecastAttribution}
-          </a>
-        )}
+        <a href={forecastSource.url} target="_blank" rel="noreferrer">
+          {forecastSource.label}
+        </a>
       </p>
       <div className="route-grid">
         {plan.routes.map((route, index) => (

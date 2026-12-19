@@ -79,6 +79,8 @@ def serialize_trip_plan(plan: TripPlan) -> dict:
         limitations.append("Fewer than three distinct routes were returned.")
     if plan.weather_source == "tomorrow_io":
         limitations.append("Tomorrow.io uses hourly rain and snow intensity estimates at forecast timestamps.")
+    if plan.weather_source == "weatherapi":
+        limitations.append("WeatherAPI forecasts cover three local calendar days. Rain is unassessed when mixed precipitation cannot be separated.")
 
     return {
         "routes": routes,

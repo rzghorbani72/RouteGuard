@@ -51,7 +51,7 @@ export type TripPlan = {
   recommended_route_id: string | null;
   limitations: string[];
   forecast_start: string | null;
-  weather_source?: "open_meteo" | "tomorrow_io";
+  weather_source?: "open_meteo" | "tomorrow_io" | "weatherapi";
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,6 +144,7 @@ function isTripPlan(value: unknown): value is TripPlan {
     value.routes.every(isRoute) &&
     (value.weather_source === undefined ||
       value.weather_source === "open_meteo" ||
+      value.weather_source === "weatherapi" ||
       value.weather_source === "tomorrow_io") &&
     (typeof value.recommended_route_id === "string" ||
       value.recommended_route_id === null) &&
@@ -218,12 +219,14 @@ async function requestTripPlan(
       const providers = {
         open_meteo: "Open-Meteo",
         tomorrow_io: "Tomorrow.io",
+        weatherapi: "WeatherAPI",
         graphhopper: "GraphHopper",
       } as const;
       const provider = data.provider;
       if (
         provider === "open_meteo" ||
         provider === "tomorrow_io" ||
+        provider === "weatherapi" ||
         provider === "graphhopper"
       ) {
         throw new RateLimitedError(
