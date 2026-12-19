@@ -42,13 +42,6 @@ export function RouteResults({
           >
             {text.arrivalWeather}
           </button>
-          <button
-            type="button"
-            aria-pressed={forecastHour !== null}
-            onClick={() => onForecastHour(forecastHour ?? 0)}
-          >
-            {text.forecastSnapshot}
-          </button>
         </div>
         <label htmlFor="forecast-hour">
           {text.forecastHour}:{" "}
@@ -62,6 +55,12 @@ export function RouteResults({
           step="1"
           value={forecastHour ?? 0}
           onChange={(event) => onForecastHour(Number(event.target.value))}
+          onClick={(event) => onForecastHour(Number(event.currentTarget.value))}
+          onKeyDown={(event) => {
+            if (forecastHour === null && ["Home", "ArrowLeft", "ArrowDown"].includes(event.key)) {
+              onForecastHour(0);
+            }
+          }}
         />
         <div className="forecast-range">
           <span>0h</span>

@@ -26,7 +26,6 @@ export const messages = {
     forecastDescription: "Snapshot hours after departure, not arrival-time weather.",
     arrivalWeather: "At arrival",
     forecastHour: "Forecast hour",
-    forecastSnapshot: "Choose forecast hour",
     arrivalRiskSummary: "Risk summary at arrival",
     segmentRiskNote: "Each section uses the higher risk of its two checkpoints; missing weather makes the section unassessed.",
     riskScope: "Risk covers wind, rain and snow only; road ice and alerts are not assessed.",

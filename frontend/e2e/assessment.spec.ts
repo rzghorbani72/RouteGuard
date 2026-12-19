@@ -78,8 +78,6 @@ test("forecast slider updates checkpoint weather independently of arrival risk",
   const card = page.locator(".route-card").nth(1);
   await card.locator("summary").filter({ hasText: "Weather checkpoints" }).click();
   await expect(card.locator(".timeline-checkpoint").first()).toContainText("0.00 in/hr");
-  await page.getByRole("button", { name: "Choose forecast hour" }).click();
-  await expect(page.locator(".forecast-control").getByText("Forecast hour: +0h")).toBeVisible();
   const slider = page.locator('#forecast-hour');
   await slider.fill("24");
   await expect(page.locator(".forecast-control").getByText("Forecast hour: +24h")).toBeVisible();
@@ -90,6 +88,8 @@ test("forecast slider updates checkpoint weather independently of arrival risk",
   await expect(page.locator(".forecast-control").getByText("Forecast hour: +48h")).toBeVisible();
   await page.getByRole("button", { name: "At arrival" }).click();
   await expect(card.locator(".timeline-checkpoint").first()).toContainText("0.00 in/hr");
+  await slider.press("Home");
+  await expect(page.locator(".forecast-control").getByText("Forecast hour: +0h")).toBeVisible();
   expect(planRequests).toBe(1);
 });
 
