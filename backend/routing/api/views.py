@@ -18,7 +18,7 @@ from routing.providers.open_meteo import WeatherProviderError
 from routing.providers.provider_cache import cache_key
 from routing.services import plan_trip
 
-_plan_locks = tuple(Lock() for _ in range(16))
+_plan_lock = Lock()
 
 
 def rate_limit_response(provider: str, code: str) -> Response:
@@ -48,8 +48,8 @@ class PlanView(APIView):
     def post(self, request):
         serializer = PlanRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        key = os.environ.get("GRAPHOPPER_API_KEY", "")
-        if not key:
+        routing_api_key = os.environ.get("GRAPHOPPER_API_KEY", "")
+        if not routing_api_key:
             return Response({"detail": "Routing provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         # DRF validates these fields at runtime, but its type stubs do not
         # describe the shape of validated_data for this serializer.
@@ -57,17 +57,27 @@ class PlanView(APIView):
         origin = RoutePoint(**data["origin"])
         destination = RoutePoint(**data["destination"])
         departure = data["departure_at"].astimezone(timezone.utc)
-        weight = data["load_weight_lb"]
-        interval = data["sample_interval_miles"]
-        query_key = cache_key("trip-plan-v1", origin, destination, departure, weight, interval, key, os.environ.get("TOMORROW_IO_API_KEY", "").strip())
+        load_weight_lb = data["load_weight_lb"]
+        interval_miles = data["sample_interval_miles"]
+        query_key = cache_key(
+            "trip-plan-v1",
+            origin,
+            destination,
+            departure,
+            load_weight_lb,
+            interval_miles,
+            routing_api_key,
+            os.environ.get("TOMORROW_IO_API_KEY", "").strip(),
+        )
         plan_cache = caches["trip_plans"]
         try:
-            # Requests for the same query wait for the first result and then
-            # reuse it. A small fixed set of locks keeps memory bounded.
-            with _plan_locks[int(query_key[-8:], 16) % len(_plan_locks)]:
+            # Check and populate the cache before another request can plan a trip.
+            with _plan_lock:
                 payload = plan_cache.get(query_key)
                 if payload is None:
-                    plan = plan_trip(origin, destination, departure, weight, interval, key)
+                    plan = plan_trip(
+                        origin, destination, departure, load_weight_lb, interval_miles, routing_api_key
+                    )
                     payload = plan_data(plan)
                     plan_cache.set(query_key, payload)
         except RoutingProviderError as error:

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { TripPlan } from "../api/plan";
@@ -11,24 +17,69 @@ import { LocationPickerView } from "./LocationPickerView";
 import { useDeviceLocation } from "../hooks/useDeviceLocation";
 
 const text = messages.en;
-function visiblePlace(map: maplibregl.Map, point: maplibregl.Point): Location | null {
-  const layers = map.getStyle()?.layers.filter((layer) => layer.type === "symbol" && "source-layer" in layer && layer["source-layer"] === "place").map((layer) => layer.id) ?? [];
+function visiblePlace(
+  map: maplibregl.Map,
+  point: maplibregl.Point,
+): Location | null {
+  const layers =
+    map
+      .getStyle()
+      ?.layers.filter(
+        (layer) =>
+          layer.type === "symbol" &&
+          "source-layer" in layer &&
+          layer["source-layer"] === "place",
+      )
+      .map((layer) => layer.id) ?? [];
   if (!layers.length) return null;
-  const features = map.queryRenderedFeatures([[point.x - 24, point.y - 24], [point.x + 24, point.y + 24]], { layers });
+  const features = map.queryRenderedFeatures(
+    [
+      [point.x - 24, point.y - 24],
+      [point.x + 24, point.y + 24],
+    ],
+    { layers },
+  );
   let closest: { location: Location; distance: number } | null = null;
   for (const feature of features) {
     if (feature.geometry.type !== "Point") continue;
     const [longitude, latitude] = feature.geometry.coordinates;
-    const label: unknown = feature.properties.name_en ?? feature.properties.name;
-    if (typeof label !== "string" || !label.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+    const label: unknown =
+      feature.properties.name_en ?? feature.properties.name;
+    if (
+      typeof label !== "string" ||
+      !label.trim() ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude)
+    )
+      continue;
     const projected = map.project([longitude, latitude]);
     const distance = Math.hypot(projected.x - point.x, projected.y - point.y);
-    if (!closest || distance < closest.distance) closest = { location: { latitude, longitude, label: label.trim() }, distance };
+    if (!closest || distance < closest.distance)
+      closest = {
+        location: { latitude, longitude, label: label.trim() },
+        distance,
+      };
   }
   return closest?.location ?? null;
 }
 
-export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHour, onLocationsChange, children, actions }: { plan: TripPlan | null; selectedRoute: string | null; onSelectRoute: (id: string) => void; forecastHour: number | null; onLocationsChange: () => void; children: ReactNode; actions: ReactNode }): ReactElement {
+export function LocationPicker({
+  plan,
+  selectedRoute,
+  onSelectRoute,
+  forecastHour,
+  onLocationsChange,
+  children,
+  actions,
+}: {
+  plan: TripPlan | null;
+  selectedRoute: string | null;
+  onSelectRoute: (id: string) => void;
+  forecastHour: number | null;
+  onLocationsChange: () => void;
+  children: ReactNode;
+  actions: ReactNode;
+}): ReactElement {
   const [origin, setOrigin] = useState<Location | null>(null);
   const [destination, setDestination] = useState<Location | null>(null);
   const [target, setTarget] = useState<Target>("origin");
@@ -53,16 +104,26 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
   const deviceLocation = useDeviceLocation((targetName, location) => {
     onLocationsChange();
     (targetName === "origin" ? setOrigin : setDestination)(location);
-    mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 12 });
+    mapRef.current?.flyTo({
+      center: [location.longitude, location.latitude],
+      zoom: 12,
+    });
   });
 
   useEffect(() => {
     if (!container.current) return;
-    const reverseTimers: Partial<Record<Target, ReturnType<typeof setTimeout>>> = {};
+    const reverseTimers: Partial<
+      Record<Target, ReturnType<typeof setTimeout>>
+    > = {};
     const requests: Partial<Record<Target, AbortController>> = {};
     let map: maplibregl.Map;
     try {
-      map = new maplibregl.Map({ container: container.current, style: "https://tiles.openfreemap.org/styles/bright", center: [-98.5, 39.8], zoom: 3 });
+      map = new maplibregl.Map({
+        container: container.current,
+        style: "https://tiles.openfreemap.org/styles/bright",
+        center: [-98.5, 39.8],
+        zoom: 3,
+      });
     } catch {
       setMapError(true);
       return;
@@ -72,35 +133,70 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     let disposed = false;
     setMapError(false);
     map.addControl(new maplibregl.NavigationControl(), "top-right");
-    map.on("error", (event) => { if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true); });
+    map.on("error", (event) => {
+      if (!disposed && !map.isStyleLoaded() && event.error) setMapError(true);
+    });
     map.once("load", () => {
       if (disposed) return;
       mapReady.current = true;
       setMapError(false);
-      void latestRadar().then((path) => {
-        if (disposed || map.getSource("weather-radar")) return;
-        map.addSource("weather-radar", {
-          type: "raster",
-          tiles: [`https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`],
-          tileSize: 256,
-          maxzoom: 7,
-          attribution: 'Weather radar © <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>',
-        });
-        const firstRouteLayer = map.getStyle().layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
-        map.addLayer({ id: "weather-radar", type: "raster", source: "weather-radar", paint: { "raster-opacity": 0.58 } }, firstRouteLayer);
-      })
+      void latestRadar()
+        .then((path) => {
+          if (disposed || map.getSource("weather-radar")) return;
+          map.addSource("weather-radar", {
+            type: "raster",
+            tiles: [
+              `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`,
+            ],
+            tileSize: 256,
+            maxzoom: 7,
+            attribution:
+              'Weather radar © <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>',
+          });
+          const firstRouteLayer = map
+            .getStyle()
+            .layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
+          map.addLayer(
+            {
+              id: "weather-radar",
+              type: "raster",
+              source: "weather-radar",
+              paint: { "raster-opacity": 0.58 },
+            },
+            firstRouteLayer,
+          );
+        })
         .catch(() => undefined);
     });
     map.on("click", ({ lngLat, point: screenPoint }) => {
       if (planRef.current) {
-        const layers = planRef.current.routes.flatMap((_, index) => [`result-checkpoints-${index}`, `result-route-${index}`]).filter((id) => map.getLayer(id));
+        const layers = planRef.current.routes
+          .flatMap((_, index) => [
+            `result-checkpoints-${index}`,
+            `result-route-${index}`,
+          ])
+          .filter((id) => map.getLayer(id));
         if (layers.length) {
-          const feature = map.queryRenderedFeatures([[screenPoint.x - 8, screenPoint.y - 8], [screenPoint.x + 8, screenPoint.y + 8]], { layers })[0];
+          const feature = map.queryRenderedFeatures(
+            [
+              [screenPoint.x - 8, screenPoint.y - 8],
+              [screenPoint.x + 8, screenPoint.y + 8],
+            ],
+            { layers },
+          )[0];
           if (feature) {
-            const match = /^result-(?:checkpoints|route)-(\d+)$/.exec(feature.layer.id);
-            const route = match ? planRef.current.routes[Number(match[1])] : undefined;
+            const match = /^result-(?:checkpoints|route)-(\d+)$/.exec(
+              feature.layer.id,
+            );
+            const route = match
+              ? planRef.current.routes[Number(match[1])]
+              : undefined;
             if (route) selectRouteRef.current(route.id);
-            if (typeof feature.properties.description === "string") new maplibregl.Popup().setLngLat(lngLat).setText(feature.properties.description).addTo(map);
+            if (typeof feature.properties.description === "string")
+              new maplibregl.Popup()
+                .setLngLat(lngLat)
+                .setText(feature.properties.description)
+                .addTo(map);
           }
         }
         return;
@@ -108,11 +204,16 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
       changeRef.current();
       const place = visiblePlace(map, screenPoint);
       const latitude = lngLat.lat;
-      const longitude = ((lngLat.lng + 180) % 360 + 360) % 360 - 180;
-      const point = place ?? { latitude, longitude, label: `${text.mapSelection}: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}` };
+      const longitude = ((((lngLat.lng + 180) % 360) + 360) % 360) - 180;
+      const point = place ?? {
+        latitude,
+        longitude,
+        label: `${text.mapSelection}: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+      };
       const selectedTarget = targetRef.current;
       deviceLocation.invalidateLocation(selectedTarget);
-      const setLocation = selectedTarget === "origin" ? setOrigin : setDestination;
+      const setLocation =
+        selectedTarget === "origin" ? setOrigin : setDestination;
       setLocation(point);
       if (selectedTarget === "origin") setTarget("destination");
       clearTimeout(reverseTimers[selectedTarget]);
@@ -121,15 +222,31 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
       reverseTimers[selectedTarget] = setTimeout(() => {
         const controller = new AbortController();
         requests[selectedTarget] = controller;
-        void reverseGeocode({ latitude, longitude }).then((name) => {
+        void reverseGeocode({ latitude, longitude })
+          .then((name) => {
             if (controller.signal.aborted || !name) return;
             const label = `${text.near} ${name}`;
-            setLocation((current) => current === point ? { ...point, label } : current);
+            setLocation((current) =>
+              current === point ? { ...point, label } : current,
+            );
           })
-          .catch(() => { /* Keep the selected coordinates if lookup is unavailable. */ });
+          .catch(() => {
+            /* Keep the selected coordinates if lookup is unavailable. */
+          });
       }, 400);
     });
-    return () => { disposed = true; Object.values(reverseTimers).forEach(clearTimeout); Object.values(requests).forEach((request) => request.abort()); routeOverlay.current?.dispose(); routeOverlay.current = null; markers.current.forEach((marker) => marker.remove()); markers.current = []; mapReady.current = false; mapRef.current = null; map.remove(); };
+    return () => {
+      disposed = true;
+      Object.values(reverseTimers).forEach(clearTimeout);
+      Object.values(requests).forEach((request) => request.abort());
+      routeOverlay.current?.dispose();
+      routeOverlay.current = null;
+      markers.current.forEach((marker) => marker.remove());
+      markers.current = [];
+      mapReady.current = false;
+      mapRef.current = null;
+      map.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -137,12 +254,22 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     if (!map || !plan) return;
     const draw = () => {
       const { selectedRoute, forecastHour } = displayRef.current;
-      routeOverlay.current = showRoutes(map, plan, selectedRoute, forecastHour, fittedPlan.current !== plan);
+      routeOverlay.current = showRoutes(
+        map,
+        plan,
+        selectedRoute,
+        forecastHour,
+        fittedPlan.current !== plan,
+      );
       fittedPlan.current = plan;
     };
     if (mapReady.current) draw();
     else map.once("load", draw);
-    return () => { map.off("load", draw); routeOverlay.current?.dispose(); routeOverlay.current = null; };
+    return () => {
+      map.off("load", draw);
+      routeOverlay.current?.dispose();
+      routeOverlay.current = null;
+    };
   }, [plan]);
 
   useEffect(() => {
@@ -154,14 +281,21 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     if (!map) return;
     markers.current.forEach((marker) => marker.remove());
     markers.current = [];
-    for (const [location, symbol, label] of [[origin, text.originMarker, text.origin], [destination, text.destinationMarker, text.destination]] as const) {
+    for (const [location, symbol, label] of [
+      [origin, text.originMarker, text.origin],
+      [destination, text.destinationMarker, text.destination],
+    ] as const) {
       if (location) {
         const element = document.createElement("div");
         element.className = "map-location-marker";
         element.textContent = symbol;
         element.setAttribute("role", "img");
         element.setAttribute("aria-label", label);
-        markers.current.push(new maplibregl.Marker({ element, anchor: "bottom" }).setLngLat([location.longitude, location.latitude]).addTo(map));
+        markers.current.push(
+          new maplibregl.Marker({ element, anchor: "bottom" })
+            .setLngLat([location.longitude, location.latitude])
+            .addTo(map),
+        );
       }
     }
   }, [origin, destination]);
@@ -170,7 +304,10 @@ export function LocationPicker({ plan, selectedRoute, onSelectRoute, forecastHou
     deviceLocation.invalidateLocation(targetName);
     onLocationsChange();
     (targetName === "origin" ? setOrigin : setDestination)(location);
-    mapRef.current?.flyTo({ center: [location.longitude, location.latitude], zoom: 8 });
+    mapRef.current?.flyTo({
+      center: [location.longitude, location.latitude],
+      zoom: 8,
+    });
   }
 
   function clearLocation(targetName: Target): void {
