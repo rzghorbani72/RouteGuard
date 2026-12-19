@@ -1,8 +1,18 @@
+import { useState } from "react";
 import { messages } from "../messages";
 
 const text = messages.en;
 
+function defaultDeparture(): string {
+  const departure = new Date(Date.now() + 5 * 60 * 1000);
+  const localTime = departure.getTime() -
+    departure.getTimezoneOffset() * 60 * 1000;
+  return new Date(localTime).toISOString().slice(0, 16);
+}
+
 export function TripDetailsFields() {
+  const [departure] = useState(defaultDeparture);
+
   return (
     <>
       <div className="trip-details-heading">
@@ -11,7 +21,12 @@ export function TripDetailsFields() {
       <div className="fields">
         <label>
           {text.departure}
-          <input name="departure" type="datetime-local" required />
+          <input
+            name="departure"
+            type="datetime-local"
+            defaultValue={departure}
+            required
+          />
           <small>
             {text.browserTimeZone}:{" "}
             {Intl.DateTimeFormat().resolvedOptions().timeZone ||
