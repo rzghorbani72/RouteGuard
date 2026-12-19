@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from routing.domain.recommendation import Checkpoint, Route, recommend_route, summarize_route
+from routing.domain.recommendation import Checkpoint, select_recommended_route, summarize_route
 from routing.domain.risk import Risk, Weather, assess_weather
 
 
@@ -29,9 +29,9 @@ class RiskTests(SimpleTestCase):
     def test_recommendation_excludes_missing_and_no_travel(self):
         def route(name, wind, duration, rain=0):
             assessment = assess_weather(Weather(wind, rain, 0), 0)
-            return Route(name, duration, (Checkpoint(0, assessment), Checkpoint(10, assessment)))
+            return summarize_route(name, duration, (Checkpoint(0, assessment), Checkpoint(10, assessment)))
 
         safe = route("safe", 0, 200)
-        self.assertEqual(recommend_route((route("severe", 45, 100), safe)).route.route_id, "safe")
-        self.assertIsNone(recommend_route((route("unsafe", 55, 100), route("missing", 0, 100, None))))
-        self.assertIsNone(summarize_route(route("missing", 0, 100, None)).average_risk)
+        self.assertEqual(select_recommended_route((route("severe", 45, 100), safe)).route_id, "safe")
+        self.assertIsNone(select_recommended_route((route("unsafe", 55, 100), route("missing", 0, 100, None))))
+        self.assertIsNone(route("missing", 0, 100, None).average_risk)

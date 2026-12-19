@@ -11,26 +11,22 @@ class Checkpoint:
 
 
 @dataclass(frozen=True)
-class Route:
+class RouteSummary:
     route_id: str
     duration_seconds: float
-    checkpoints: tuple[Checkpoint, ...]
-
-
-@dataclass(frozen=True)
-class RouteSummary:
-    route: Route
     miles_by_risk: tuple[float, ...]
     average_risk: float | None
     eligible: bool
 
 
-def summarize_route(route: Route) -> RouteSummary:
-    if not route.route_id or not isfinite(route.duration_seconds) or route.duration_seconds <= 0:
+def summarize_route(
+    route_id: str, duration_seconds: float, checkpoints: tuple[Checkpoint, ...]
+) -> RouteSummary:
+    if not route_id or not isfinite(duration_seconds) or duration_seconds <= 0:
         raise ValueError("A route needs an ID and a positive finite duration")
-    if len(route.checkpoints) < 2 or route.checkpoints[0].distance_miles != 0:
+    if len(checkpoints) < 2 or checkpoints[0].distance_miles != 0:
         raise ValueError("A route needs at least two checkpoints starting at zero")
-    distances = [point.distance_miles for point in route.checkpoints]
+    distances = [point.distance_miles for point in checkpoints]
     if any(not isfinite(distance) or distance < 0 for distance in distances):
         raise ValueError("Checkpoint distances must be non-negative and finite")
     if any(end <= start for start, end in zip(distances, distances[1:])):
@@ -38,7 +34,7 @@ def summarize_route(route: Route) -> RouteSummary:
 
     miles_by_risk = [0.0] * len(Risk)
     has_complete_weather = True
-    for start, end in zip(route.checkpoints, route.checkpoints[1:]):
+    for start, end in zip(checkpoints, checkpoints[1:]):
         if start.assessment.missing or end.assessment.missing or start.assessment.risk is None or end.assessment.risk is None:
             has_complete_weather = False
             continue
@@ -50,15 +46,12 @@ def summarize_route(route: Route) -> RouteSummary:
             risk * distance for risk, distance in enumerate(miles_by_risk)
         ) / distances[-1]
     return RouteSummary(
-        route=route,
+        route_id=route_id,
+        duration_seconds=duration_seconds,
         miles_by_risk=tuple(miles_by_risk),
         average_risk=average_risk,
         eligible=has_complete_weather and miles_by_risk[Risk.NO_TRAVEL] == 0,
     )
-
-
-def recommend_route(routes: tuple[Route, ...]) -> RouteSummary | None:
-    return select_recommended_route(tuple(summarize_route(route) for route in routes))
 
 
 def select_recommended_route(summaries: tuple[RouteSummary, ...]) -> RouteSummary | None:
@@ -70,8 +63,8 @@ def select_recommended_route(summaries: tuple[RouteSummary, ...]) -> RouteSummar
             summary.miles_by_risk[Risk.SEVERE],
             summary.miles_by_risk[Risk.HIGH],
             summary.average_risk,
-            summary.route.duration_seconds,
-            summary.route.route_id,
+            summary.duration_seconds,
+            summary.route_id,
         ),
         default=None,
     )

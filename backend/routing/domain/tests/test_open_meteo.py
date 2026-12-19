@@ -9,7 +9,8 @@ from django.core.cache import cache
 
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Risk, assess_weather
-from routing.providers.open_meteo import WeatherProviderError, fetch_forecasts, weather_at_eta
+from routing.providers.open_meteo import fetch_forecasts, parse_forecast
+from routing.providers.weather import WeatherProviderError
 
 
 class OpenMeteoTests(SimpleTestCase):
@@ -22,7 +23,7 @@ class OpenMeteoTests(SimpleTestCase):
         }
 
     def test_selects_covering_hour_and_converts_units(self):
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
         self.assertEqual(weather.wind_mph, 35)
         assert weather.rain_in_per_hour is not None
         assert weather.snow_in_per_hour is not None
@@ -32,19 +33,19 @@ class OpenMeteoTests(SimpleTestCase):
 
     def test_accepts_open_meteo_live_wind_unit(self):
         self.data["hourly_units"]["wind_speed_10m"] = "mp/h"
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, 30, tzinfo=timezone.utc))
         self.assertEqual(weather.wind_mph, 35)
 
     def test_includes_optional_visibility_and_fog_without_changing_risk(self):
         self.data["hourly_units"].update({"visibility": "m", "weather_code": "wmo code"})
         self.data["hourly"].update({"visibility": [100, 200], "weather_code": [45, 48]})
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.assertEqual(weather.visibility_m, 100)
         self.assertEqual(weather.weather_code, 45)
         self.assertEqual(assess_weather(weather, 0).risk, Risk.LOW)
         self.data["hourly"]["visibility"][0] = None
         self.data["hourly"]["weather_code"][0] = None
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.assertIsNone(weather.visibility_m)
         self.assertIsNone(weather.weather_code)
 
@@ -52,34 +53,34 @@ class OpenMeteoTests(SimpleTestCase):
         self.data["hourly_units"]["visibility"] = "ft"
         self.data["hourly"]["visibility"] = [100, 200]
         with self.assertRaises(WeatherProviderError):
-            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+            parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
 
     def test_freezing_air_temperature_is_optional_and_not_a_risk_score(self):
         self.data["hourly_units"]["temperature_2m"] = "°C"
         self.data["hourly"]["temperature_2m"] = [-7.1, None]
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.assertEqual(weather.temperature_c, -7.1)
         self.assertEqual(assess_weather(weather, 0).risk, Risk.LOW)
-        self.assertIsNone(weather_at_eta(self.data, datetime(2026, 1, 1, 11, tzinfo=timezone.utc)).temperature_c)
+        self.assertIsNone(parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 11, tzinfo=timezone.utc)).temperature_c)
         self.data["hourly_units"]["temperature_2m"] = "°F"
         with self.assertRaises(WeatherProviderError):
-            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+            parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
 
     def test_missing_data_and_outside_forecast_are_not_safe(self):
         self.data["hourly"]["showers"][0] = None
-        weather = weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+        weather = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.assertEqual(assess_weather(weather, 0).missing, ("rain",))
-        outside = weather_at_eta(self.data, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
+        outside = parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
         self.assertEqual(assess_weather(outside, 0).missing, ("wind", "rain", "snow"))
 
     def test_rejects_bad_units_and_missing_hours(self):
         self.data["hourly_units"]["snowfall"] = "mm"
         with self.assertRaises(WeatherProviderError):
-            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+            parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.data["hourly_units"]["snowfall"] = "cm"
         self.data["hourly"]["time"][1] = "2026-01-01T12:00"
         with self.assertRaises(WeatherProviderError):
-            weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+            parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
 
     def test_fetch_single_and_multiple_locations(self):
         point = RoutePoint(41.8, -87.6)
@@ -128,6 +129,6 @@ class OpenMeteoTests(SimpleTestCase):
         self.data["hourly_units"] = None
         with self.assertLogs("routing.providers.open_meteo", level="WARNING") as logs:
             with self.assertRaises(WeatherProviderError) as raised:
-                weather_at_eta(self.data, datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
+                parse_forecast(self.data).at_eta(datetime(2026, 1, 1, 10, tzinfo=timezone.utc))
         self.assertEqual(raised.exception.validation_stage, "required weather units")
         self.assertIn("stage=required weather units", logs.output[0])

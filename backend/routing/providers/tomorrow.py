@@ -2,9 +2,7 @@
 
 import json
 import logging
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from math import isfinite
+from datetime import datetime
 from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
@@ -15,7 +13,7 @@ from django.core.cache import cache
 
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Weather
-from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.weather import Forecast, WeatherProviderError, measurement
 from routing.providers.provider_cache import cache_key, is_rate_limited, remember_rate_limit
 
 FORECAST_URL = "https://api.tomorrow.io/v4/weather/forecast"
@@ -26,35 +24,12 @@ _forecast_lock = Lock()
 _next_request_time = 0.0
 
 
-@dataclass(frozen=True)
-class TomorrowForecast:
-    hours: tuple[tuple[datetime, Weather], ...]
-
-    def at_eta(self, eta: datetime) -> Weather:
-        # Intensities are forecast estimates at hourly timestamps. Use the
-        # first available hour at or after ETA, as with the other provider.
-        instant = eta.astimezone(timezone.utc)
-        if self.hours[0][0] <= instant <= self.hours[-1][0]:
-            return next(weather for timestamp, weather in self.hours if timestamp >= instant)
-        return Weather(None, None, None)
-
-
-def _measurement(value: object, *, nonnegative: bool = True) -> float | None:
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
-        raise ValueError("Invalid measurement")
-    if nonnegative and value < 0:
-        raise ValueError("Negative measurement")
-    return float(value)
-
-
 def _convert_measurement(value: object, divisor: float) -> float | None:
-    number = _measurement(value)
+    number = measurement(value)
     return None if number is None else number / divisor
 
 
-def parse_forecast(data: dict) -> TomorrowForecast:
+def parse_forecast(data: dict) -> Forecast:
     try:
         hourly = data["timelines"]["hourly"]
         if not isinstance(hourly, list) or not hourly:
@@ -79,16 +54,16 @@ def parse_forecast(data: dict) -> TomorrowForecast:
                 snow_in_per_hour=_convert_measurement(values.get("snowIntensity"), 25.4),
                 visibility_m=_convert_measurement(values.get("visibility"), 0.001),
                 weather_code=45 if code in (2000, 2100) else None,
-                temperature_c=_measurement(values.get("temperature"), nonnegative=False),
+                temperature_c=measurement(values.get("temperature"), nonnegative=False),
             )
             samples.append((timestamp, weather))
-        return TomorrowForecast(tuple(samples))
+        return Forecast(tuple(samples), source="tomorrow_io")
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         logger.warning("Tomorrow.io forecast validation failed: error_type=%s", type(exc).__name__)
         raise WeatherProviderError("Tomorrow.io returned an invalid forecast", validation_stage="hourly forecast", provider="tomorrow_io") from None
 
 
-def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> TomorrowForecast:
+def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> Forecast:
     query = urlencode({"location": f"{point.latitude},{point.longitude}", "timesteps": "1h", "units": "metric", "apikey": api_key})
     try:
         with urlopen(f"{FORECAST_URL}?{query}", timeout=timeout) as response:
@@ -108,19 +83,19 @@ def _fetch_point(point: RoutePoint, api_key: str, timeout: float) -> TomorrowFor
     return parse_forecast(data)
 
 
-def fetch_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[TomorrowForecast, ...]:
+def fetch_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[Forecast, ...]:
     if len(points) > MAX_POINTS:
         raise ValueError("Tomorrow.io's free plan supports up to 25 checkpoints per trip; choose a wider interval or a shorter trip.")
     with _forecast_lock:
         return _fetch_cached_forecasts(points, api_key)
 
 
-def _fetch_cached_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[TomorrowForecast, ...]:
+def _fetch_cached_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[Forecast, ...]:
     global _next_request_time
     results = []
     request_deadline = monotonic() + 15
     for point in points:
-        key = cache_key("tomorrow-forecast-v1", point)
+        key = cache_key("tomorrow-forecast-v2", point)
         forecast = cache.get(key)
         if forecast is None:
             if is_rate_limited("tomorrow_io", api_key):

@@ -6,8 +6,8 @@ from django.test import SimpleTestCase
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Risk, Weather
 from routing.providers.graphhopper import ProviderRoute
-from routing.providers.open_meteo import WeatherProviderError
-from routing.providers.tomorrow import TomorrowForecast
+from routing.providers.open_meteo import parse_forecast
+from routing.providers.weather import Forecast, WeatherProviderError
 from routing.services import plan_trip
 
 
@@ -27,7 +27,7 @@ class PlanTripTests(SimpleTestCase):
             "hourly": {"time": ["2026-01-01T10:00", "2026-01-01T11:00"], "wind_speed_10m": [0, 0], "rain": [0, 0], "showers": [0, 0], "snowfall": [0, 0]},
         }
         self.route_provider = Mock(return_value=self.routes)
-        self.weather_provider = Mock(side_effect=lambda points: tuple(self.forecast for _ in points))
+        self.weather_provider = Mock(side_effect=lambda points: tuple(parse_forecast(self.forecast) for _ in points))
 
     def plan(self, **kwargs):
         params = dict(origin=self.origin, destination=self.destination, departure=self.departure, load_weight_lb=0, interval_miles=25, api_key="test", route_provider=self.route_provider, weather_provider=self.weather_provider, now=self.now)
@@ -37,7 +37,7 @@ class PlanTripTests(SimpleTestCase):
     def test_plans_and_recommends_faster_equal_risk_route(self):
         result = self.plan()
         self.assertEqual(len(result.routes), 2)
-        self.assertEqual(result.recommended_route_id, result.routes[0].summary.route.route_id)
+        self.assertEqual(result.recommended_route_id, result.routes[0].summary.route_id)
         self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.LOW)
         self.assertEqual(len(self.weather_provider.call_args.args[0]), 2)  # shared endpoints
         self.assertEqual(result.routes[0].checkpoints[-1].location.eta, self.departure + timedelta(seconds=1200))
@@ -76,7 +76,7 @@ class PlanTripTests(SimpleTestCase):
             self.plan()
 
     def test_configured_tomorrow_provider_uses_same_risk_rules(self):
-        forecast = TomorrowForecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))))
+        forecast = Forecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))), source="tomorrow_io")
         with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key"}), patch("routing.services.fetch_tomorrow_forecasts", side_effect=lambda points, api_key: tuple(forecast for _ in points)):
             result = self.plan(weather_provider=None, load_weight_lb=30001)
         self.assertEqual(result.weather_source, "tomorrow_io")

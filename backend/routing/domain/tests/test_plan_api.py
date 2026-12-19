@@ -2,18 +2,17 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
-from django.core.cache import caches
 from rest_framework.test import APIClient
 
 from routing.domain.checkpoints import RoutePoint
 from routing.providers.graphhopper import ProviderRoute, RoutingProviderError
-from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.open_meteo import parse_forecast
+from routing.providers.weather import WeatherProviderError
 from routing.services import plan_trip
 
 
 class PlanApiTests(SimpleTestCase):
     def setUp(self):
-        caches["trip_plans"].clear()
         self.client = APIClient()
         self.body = {"origin": {"latitude": 0, "longitude": 0}, "destination": {"latitude": 0, "longitude": 0.1}, "departure_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(), "load_weight_lb": 1000, "sample_interval_miles": 25}
 
@@ -26,17 +25,16 @@ class PlanApiTests(SimpleTestCase):
                     self.assertEqual(response.status_code, 400)
             service.assert_not_called()
 
-    def test_identical_valid_requests_share_plan_but_changed_inputs_recalculate(self):
-        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip") as service, patch("routing.api.views.serialize_trip_plan", return_value={"routes": []}) as representation:
-            for _ in range(2):
-                response = self.client.post("/api/routing/plan/", self.body, format="json")
+    def test_valid_requests_pass_current_inputs_to_planner(self):
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip") as service, patch("routing.api.views.serialize_trip_plan", return_value={"routes": []}):
+            for weight, interval in ((1000, 25), (2000, 50)):
+                body = {**self.body, "load_weight_lb": weight, "sample_interval_miles": interval}
+                response = self.client.post("/api/routing/plan/", body, format="json")
                 self.assertEqual(response.status_code, 200)
-            service.assert_called_once()
-            representation.assert_called_once()
-            for changes in ({"load_weight_lb": 2000}, {"sample_interval_miles": 50}, {"departure_at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()}):
-                response = self.client.post("/api/routing/plan/", {**self.body, **changes}, format="json")
-                self.assertEqual(response.status_code, 200)
-            self.assertEqual(service.call_count, 4)
+                service.assert_called_with(
+                    RoutePoint(0, 0), RoutePoint(0, 0.1),
+                    datetime.fromisoformat(self.body["departure_at"]), weight, interval, "secret",
+                )
 
     def test_missing_key_and_provider_failure(self):
         with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": ""}):
@@ -67,7 +65,7 @@ class PlanApiTests(SimpleTestCase):
         start, end = RoutePoint(0, 0), RoutePoint(0, 0.1)
         route = ProviderRoute((start, end), 7, 1200)
         forecast = {"utc_offset_seconds": 0, "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"}, "hourly": {"time": [(departure.replace(minute=0, second=0, microsecond=0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(3)], "wind_speed_10m": [0, 0, 0], "rain": [None, None, None], "showers": [0, 0, 0], "snowfall": [0, 0, 0]}}
-        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(forecast for _ in points))
+        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(parse_forecast(forecast) for _ in points))
         with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", return_value=plan):
             response = self.client.post("/api/routing/plan/", self.body, format="json")
         self.assertEqual(response.status_code, 200)
@@ -84,7 +82,7 @@ class PlanApiTests(SimpleTestCase):
         route = ProviderRoute((start, end), 7, 1200)
         times = [(departure.replace(minute=0, second=0, microsecond=0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(3)]
         forecast = {"utc_offset_seconds": 0, "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm"}, "hourly": {"time": times, "wind_speed_10m": [55, 55, 55], "rain": [None, None, None], "showers": [0, 0, 0], "snowfall": [0, 0, 0]}}
-        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(forecast for _ in points))
+        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(parse_forecast(forecast) for _ in points))
         with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", return_value=plan):
             data = self.client.post("/api/routing/plan/", self.body, format="json").json()
         checkpoint = data["routes"][0]["checkpoints"][0]
@@ -99,7 +97,7 @@ class PlanApiTests(SimpleTestCase):
         route = ProviderRoute((start, end), 7, 1200)
         times = [(departure.replace(minute=0, second=0, microsecond=0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(3)]
         forecast = {"utc_offset_seconds": 0, "hourly_units": {"wind_speed_10m": "mph", "rain": "mm", "showers": "mm", "snowfall": "cm", "visibility": "m", "weather_code": "wmo code"}, "hourly": {"time": times, "wind_speed_10m": [0, 0, 0], "rain": [0, 0, 0], "showers": [0, 0, 0], "snowfall": [0, 0, 0], "visibility": [100, 100, 100], "weather_code": [45, 45, 45]}}
-        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(forecast for _ in points))
+        plan = plan_trip(start, end, departure, 1000, 25, "test", route_provider=lambda *args: (route,), weather_provider=lambda points: tuple(parse_forecast(forecast) for _ in points))
         with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip", return_value=plan):
             data = self.client.post("/api/routing/plan/", self.body, format="json").json()
         checkpoint = data["routes"][0]["checkpoints"][0]

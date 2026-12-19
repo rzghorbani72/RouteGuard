@@ -47,7 +47,7 @@ def serialize_checkpoint(checkpoint: PlannedCheckpoint) -> dict:
 
 def serialize_route(route: PlannedRoute) -> dict:
     return {
-        "id": route.summary.route.route_id,
+        "id": route.summary.route_id,
         "geometry": {
             "type": "LineString",
             "coordinates": [

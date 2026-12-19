@@ -9,7 +9,7 @@ from django.test import SimpleTestCase
 
 from routing.domain.checkpoints import RoutePoint
 from routing.domain.risk import Risk, assess_weather
-from routing.providers.open_meteo import WeatherProviderError
+from routing.providers.weather import WeatherProviderError
 from routing.providers.tomorrow import fetch_forecasts, parse_forecast
 
 

@@ -16,6 +16,7 @@ django.setup()
 from django.core.management import execute_from_command_line  # noqa: E402
 from routing.domain.checkpoints import RoutePoint  # noqa: E402
 from routing.providers.graphhopper import ProviderRoute, RoutingProviderError  # noqa: E402
+from routing.providers.open_meteo import parse_forecast  # noqa: E402
 from routing.services import plan_trip  # noqa: E402
 
 
@@ -54,7 +55,7 @@ def fixture_plan(origin, destination, departure, load_weight_lb, sample_interval
                            'showers': [0] * len(timestamps), 'snowfall': snow, 'visibility': [12000] * len(timestamps),
                            'weather_code': [0] * len(timestamps), 'temperature_2m': [5] * len(timestamps)},
             })
-        return tuple(forecasts)
+        return tuple(parse_forecast(forecast) for forecast in forecasts)
 
     return plan_trip(origin, destination, departure, load_weight_lb, sample_interval_miles, key,
                      route_provider=route_provider, weather_provider=weather_provider)

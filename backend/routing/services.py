@@ -16,7 +16,6 @@ from routing.domain.checkpoints import (
 )
 from routing.domain.recommendation import (
     Checkpoint,
-    Route,
     RouteSummary,
     select_recommended_route,
     summarize_route,
@@ -25,18 +24,17 @@ from routing.domain.risk import RiskAssessment, Weather, assess_weather
 from routing.providers.graphhopper import ProviderRoute, fetch_routes
 from routing.providers.open_meteo import (
     MAX_POINTS as OPEN_METEO_BATCH_SIZE,
-    WeatherProviderError,
     fetch_forecasts,
-    weather_at_eta,
 )
-from routing.providers.tomorrow import TomorrowForecast, fetch_forecasts as fetch_tomorrow_forecasts
+from routing.providers.tomorrow import fetch_forecasts as fetch_tomorrow_forecasts
+from routing.providers.weather import Forecast, WeatherProviderError
 
 # Bound provider requests and processing even for exceptionally long trips.
 MAX_WEATHER_POINTS = 300
 FORECAST_HORIZON_HOURS = 48
 
 RouteProvider = Callable[[RoutePoint, RoutePoint, str], tuple[ProviderRoute, ...]]
-WeatherProvider = Callable[[tuple[RoutePoint, ...]], tuple[object, ...]]
+WeatherProvider = Callable[[tuple[RoutePoint, ...]], tuple[Forecast, ...]]
 
 
 @dataclass(frozen=True)
@@ -59,12 +57,6 @@ class TripPlan:
     routes: tuple[PlannedRoute, ...]
     recommended_route_id: str | None
     weather_source: str = "open_meteo"
-
-
-def _weather_at_time(forecast: object, timestamp: datetime) -> Weather:
-    if isinstance(forecast, TomorrowForecast):
-        return forecast.at_eta(timestamp)
-    return weather_at_eta(forecast, timestamp)
 
 
 def _validate_trip_inputs(
@@ -93,7 +85,7 @@ def _configured_weather_provider() -> WeatherProvider:
 def _fetch_checkpoint_forecasts(
     checkpoints_by_route: tuple[tuple[SampledCheckpoint, ...], ...],
     weather_provider: WeatherProvider,
-) -> dict[RoutePoint, object]:
+) -> dict[RoutePoint, Forecast]:
     # Identical coordinates can share a forecast even when their ETAs differ.
     unique_points = tuple(dict.fromkeys(
         checkpoint.point
@@ -118,15 +110,15 @@ def _fetch_checkpoint_forecasts(
 
 def _assess_checkpoint(
     checkpoint: SampledCheckpoint,
-    provider_forecast: object,
+    provider_forecast: Forecast,
     departure: datetime,
     load_weight_lb: float,
 ) -> PlannedCheckpoint:
-    arrival_weather = _weather_at_time(provider_forecast, checkpoint.eta)
+    arrival_weather = provider_forecast.at_eta(checkpoint.eta)
     hourly_assessments = []
     for forecast_hour in range(FORECAST_HORIZON_HOURS + 1):
         forecast_time = departure + timedelta(hours=forecast_hour)
-        weather = _weather_at_time(provider_forecast, forecast_time)
+        weather = provider_forecast.at_eta(forecast_time)
         hourly_assessments.append((weather, assess_weather(weather, load_weight_lb)))
 
     return PlannedCheckpoint(
@@ -140,7 +132,7 @@ def _assess_checkpoint(
 def _assess_route(
     provider_route: ProviderRoute,
     sampled_checkpoints: tuple[SampledCheckpoint, ...],
-    forecasts_by_point: dict[RoutePoint, object],
+    forecasts_by_point: dict[RoutePoint, Forecast],
     departure: datetime,
     load_weight_lb: float,
 ) -> PlannedRoute:
@@ -152,7 +144,7 @@ def _assess_route(
     )
     # Geometry-derived IDs do not change if the provider reorders alternatives.
     geometry_digest = sha256(repr(provider_route.geometry).encode("utf-8")).hexdigest()[:16]
-    assessed_route = Route(
+    summary = summarize_route(
         route_id=f"route-{geometry_digest}",
         duration_seconds=provider_route.duration_seconds,
         checkpoints=tuple(
@@ -160,7 +152,7 @@ def _assess_route(
             for checkpoint in checkpoints
         ),
     )
-    return PlannedRoute(provider_route, checkpoints, summarize_route(assessed_route))
+    return PlannedRoute(provider_route, checkpoints, summary)
 
 
 def plan_trip(
@@ -193,9 +185,9 @@ def plan_trip(
 
     recommendation = select_recommended_route(tuple(route.summary for route in planned_routes))
     first_forecast = next(iter(forecasts_by_point.values()), None)
-    weather_source = "tomorrow_io" if isinstance(first_forecast, TomorrowForecast) else "open_meteo"
+    weather_source = first_forecast.source if first_forecast else "open_meteo"
     return TripPlan(
         routes=planned_routes,
-        recommended_route_id=recommendation.route.route_id if recommendation else None,
+        recommended_route_id=recommendation.route_id if recommendation else None,
         weather_source=weather_source,
     )

@@ -43,12 +43,6 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
         "LOCATION": "routeguard-providers",
     },
-    "trip_plans": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "routeguard-trip-plans",
-        "TIMEOUT": 60,
-        "OPTIONS": {"MAX_ENTRIES": 10},
-    },
 }
 
 LOGGING = {
