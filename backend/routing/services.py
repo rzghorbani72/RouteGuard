@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from functools import partial
+# from functools import partial
 from hashlib import sha256
 from math import isfinite
-from os import environ
+# from os import environ
 from typing import Callable
 
 from routing.domain.checkpoints import (
@@ -26,7 +26,7 @@ from routing.providers.open_meteo import (
     MAX_POINTS as OPEN_METEO_BATCH_SIZE,
     fetch_forecasts,
 )
-from routing.providers.tomorrow import fetch_forecasts as fetch_tomorrow_forecasts
+# from routing.providers.tomorrow import fetch_forecasts as fetch_tomorrow_forecasts
 from routing.providers.weather import Forecast, WeatherProviderError
 
 # Bound provider requests and processing even for exceptionally long trips.
@@ -76,9 +76,10 @@ def _validate_trip_inputs(
 
 
 def _configured_weather_provider() -> WeatherProvider:
-    tomorrow_api_key = environ.get("TOMORROW_IO_API_KEY", "").strip()
-    if tomorrow_api_key:
-        return partial(fetch_tomorrow_forecasts, api_key=tomorrow_api_key)
+    # Temporarily disable Tomorrow.io to use Open-Meteo for trip forecasts.
+    # tomorrow_api_key = environ.get("TOMORROW_IO_API_KEY", "").strip()
+    # if tomorrow_api_key:
+    #     return partial(fetch_tomorrow_forecasts, api_key=tomorrow_api_key)
     return fetch_forecasts
 
 

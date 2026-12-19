@@ -75,10 +75,10 @@ class PlanTripTests(SimpleTestCase):
         with self.assertRaises(WeatherProviderError):
             self.plan()
 
-    def test_configured_tomorrow_provider_uses_same_risk_rules(self):
-        forecast = Forecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))), source="tomorrow_io")
-        with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key"}), patch("routing.services.fetch_tomorrow_forecasts", side_effect=lambda points, api_key: tuple(forecast for _ in points)):
+    def test_uses_open_meteo_even_with_tomorrow_key(self):
+        forecast = Forecast(((self.departure, Weather(45, 0, 0)), (self.departure + timedelta(hours=1), Weather(45, 0, 0))), source="open_meteo")
+        with patch.dict("os.environ", {"TOMORROW_IO_API_KEY": "test-key"}), patch("routing.services.fetch_forecasts", side_effect=lambda points: tuple(forecast for _ in points)):
             result = self.plan(weather_provider=None, load_weight_lb=30001)
-        self.assertEqual(result.weather_source, "tomorrow_io")
+        self.assertEqual(result.weather_source, "open_meteo")
         self.assertEqual(result.routes[0].checkpoints[0].assessment.risk, Risk.NO_TRAVEL)
         self.assertIsNone(result.recommended_route_id)
