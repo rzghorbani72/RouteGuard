@@ -1,5 +1,6 @@
 import os
-from datetime import timezone
+from datetime import datetime, timezone
+from typing import TypedDict, cast
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -12,6 +13,19 @@ from routing.providers.graphhopper import RoutingProviderError
 from routing.providers.geocoding import GeocodingProviderError, reverse_geocode
 from routing.providers.weather import WeatherProviderError
 from routing.services import plan_trip
+
+
+class CoordinateData(TypedDict):
+    latitude: float
+    longitude: float
+
+
+class ValidatedPlanRequest(TypedDict):
+    origin: CoordinateData
+    destination: CoordinateData
+    departure_at: datetime
+    load_weight_lb: float
+    sample_interval_miles: int
 
 
 def rate_limit_response(provider: str, code: str) -> Response:
@@ -31,7 +45,7 @@ class TripPlanView(APIView):
         routing_api_key = os.environ.get("GRAPHOPPER_API_KEY", "")
         if not routing_api_key:
             return Response({"detail": "Routing provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        data = serializer.validated_data
+        data = cast(ValidatedPlanRequest, serializer.validated_data)
         try:
             plan = plan_trip(
                 RoutePoint(**data["origin"]),
@@ -67,7 +81,7 @@ class ReverseGeocodeView(APIView):
         geocoding_api_key = os.environ.get("GRAPHOPPER_API_KEY", "")
         if not geocoding_api_key:
             return Response({"detail": "Geocoding provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        data = serializer.validated_data
+        data = cast(CoordinateData, serializer.validated_data)
         try:
             name = reverse_geocode(RoutePoint(**data), geocoding_api_key)
         except GeocodingProviderError as error:
