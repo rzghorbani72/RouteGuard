@@ -36,20 +36,33 @@ def summarize_route(route: Route) -> RouteSummary:
     if any(end <= start for start, end in zip(distances, distances[1:])):
         raise ValueError("Checkpoint distances must increase")
 
-    miles = [0.0] * len(Risk)
-    complete = True
+    miles_by_risk = [0.0] * len(Risk)
+    has_complete_weather = True
     for start, end in zip(route.checkpoints, route.checkpoints[1:]):
         if start.assessment.missing or end.assessment.missing or start.assessment.risk is None or end.assessment.risk is None:
-            complete = False
+            has_complete_weather = False
             continue
         risk = max(start.assessment.risk, end.assessment.risk)
-        miles[risk] += end.distance_miles - start.distance_miles
-    average = sum(risk * distance for risk, distance in enumerate(miles)) / distances[-1] if complete else None
-    return RouteSummary(route, tuple(miles), average, complete and miles[Risk.NO_TRAVEL] == 0)
+        miles_by_risk[risk] += end.distance_miles - start.distance_miles
+    average_risk = None
+    if has_complete_weather:
+        average_risk = sum(
+            risk * distance for risk, distance in enumerate(miles_by_risk)
+        ) / distances[-1]
+    return RouteSummary(
+        route=route,
+        miles_by_risk=tuple(miles_by_risk),
+        average_risk=average_risk,
+        eligible=has_complete_weather and miles_by_risk[Risk.NO_TRAVEL] == 0,
+    )
 
 
 def recommend_route(routes: tuple[Route, ...]) -> RouteSummary | None:
-    summaries = [summarize_route(route) for route in routes]
+    return select_recommended_route(tuple(summarize_route(route) for route in routes))
+
+
+def select_recommended_route(summaries: tuple[RouteSummary, ...]) -> RouteSummary | None:
+    """Rank eligible summaries using the assessment's priority order."""
     eligible = [summary for summary in summaries if summary.eligible]
     return min(
         eligible,

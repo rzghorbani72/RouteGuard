@@ -4,7 +4,7 @@ from routing.domain.risk import Risk, RiskAssessment, Weather
 from routing.services import PlannedCheckpoint, PlannedRoute, TripPlan
 
 
-def weather_data(weather: Weather) -> dict:
+def serialize_weather(weather: Weather) -> dict:
     return {
         "wind_mph": weather.wind_mph,
         "rain_in_per_hour": weather.rain_in_per_hour,
@@ -15,7 +15,7 @@ def weather_data(weather: Weather) -> dict:
     }
 
 
-def assessment_data(assessment: RiskAssessment) -> dict:
+def serialize_assessment(assessment: RiskAssessment) -> dict:
     risk = assessment.risk
     return {
         "risk": risk.name.lower() if risk is not None else None,
@@ -24,19 +24,19 @@ def assessment_data(assessment: RiskAssessment) -> dict:
     }
 
 
-def checkpoint_data(checkpoint: PlannedCheckpoint) -> dict:
+def serialize_checkpoint(checkpoint: PlannedCheckpoint) -> dict:
     location = checkpoint.location
-    assessment = assessment_data(checkpoint.assessment)
+    assessment = serialize_assessment(checkpoint.assessment)
     return {
         "latitude": location.point.latitude,
         "longitude": location.point.longitude,
         "distance_miles": location.distance_miles,
         "eta": location.eta.isoformat(),
-        "weather": weather_data(checkpoint.weather),
+        "weather": serialize_weather(checkpoint.weather),
         **assessment,
         "forecast": [
             {
-                "weather": weather_data(weather),
+                "weather": serialize_weather(weather),
                 "risk": assessment.risk.name.lower() if assessment.risk is not None else None,
                 "missing_weather": list(assessment.missing),
             }
@@ -45,7 +45,7 @@ def checkpoint_data(checkpoint: PlannedCheckpoint) -> dict:
     }
 
 
-def route_data(route: PlannedRoute) -> dict:
+def serialize_route(route: PlannedRoute) -> dict:
     return {
         "id": route.summary.route.route_id,
         "geometry": {
@@ -57,7 +57,7 @@ def route_data(route: PlannedRoute) -> dict:
         },
         "distance_miles": route.provider_route.distance_miles,
         "duration_seconds": route.provider_route.duration_seconds,
-        "checkpoints": [checkpoint_data(point) for point in route.checkpoints],
+        "checkpoints": [serialize_checkpoint(point) for point in route.checkpoints],
         "miles_by_risk": {
             risk.name.lower(): route.summary.miles_by_risk[risk]
             for risk in Risk
@@ -67,8 +67,8 @@ def route_data(route: PlannedRoute) -> dict:
     }
 
 
-def plan_data(plan: TripPlan) -> dict:
-    routes = [route_data(route) for route in plan.routes]
+def serialize_trip_plan(plan: TripPlan) -> dict:
+    routes = [serialize_route(route) for route in plan.routes]
     first_route = plan.routes[0] if plan.routes else None
     first_checkpoint = first_route.checkpoints[0] if first_route and first_route.checkpoints else None
     limitations = [

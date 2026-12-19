@@ -1,7 +1,9 @@
 import type { Route } from "../api/plan";
 import { messages } from "../messages";
-import { CheckpointRow, MarkerLegend, riskName } from "./RouteDetails";
+import { CheckpointRow, MarkerLegend } from "./RouteDetails";
 import { createRouteViewModel } from "./routeViewModel";
+
+import { riskLabel } from "./checkpointWeather";
 
 const text = messages.en;
 
@@ -52,11 +54,13 @@ export function RouteCard({
           <strong>
             {text.checkpointHighestRisk}:{" "}
             <span className={`risk-pill risk-${view.highestRisk ?? "unknown"}`}>
-              {riskName(view.highestRisk ?? "unknown")}
+              {riskLabel(view.highestRisk ?? "unknown")}
             </span>
           </strong>
           {view.hasMissingWeather && <p>{text.checkpointRiskUnavailable}</p>}
-          {view.hasFreezingAir && <p className="fog-warning">{text.freezingAirWarning}</p>}
+          {view.hasFreezingAir && (
+            <p className="fog-warning">{text.freezingAirWarning}</p>
+          )}
           {view.temperatureMissing && <p>{text.temperatureUnavailable}</p>}
           {view.hasLowVisibility && (
             <p className="fog-warning">{text.lowVisibilityForecast}</p>
@@ -104,7 +108,7 @@ export function RouteCard({
         {view.riskPortions.map(({ risk, miles }) => (
           <div key={risk}>
             <span className={`risk-dot risk-bg-${risk}`} />
-            {riskName(risk)}{" "}
+            {riskLabel(risk)}{" "}
             <strong>
               {miles.toFixed(1)} {text.miles}
             </strong>
@@ -168,4 +172,3 @@ export function RouteCard({
     </article>
   );
 }
-

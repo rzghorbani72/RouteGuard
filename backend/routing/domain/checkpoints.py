@@ -22,11 +22,27 @@ class SampledCheckpoint:
     eta: datetime
 
 
-def _distance(start: RoutePoint, end: RoutePoint) -> float:
-    lat1, lat2 = radians(start.latitude), radians(end.latitude)
-    delta_lat = lat2 - lat1
-    delta_lon = radians(end.longitude - start.longitude)
-    haversine = sin(delta_lat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(delta_lon / 2) ** 2
+@dataclass(frozen=True)
+class GeometrySegment:
+    start: RoutePoint
+    end: RoutePoint
+    start_mile: float
+    length_miles: float
+
+    @property
+    def end_mile(self) -> float:
+        return self.start_mile + self.length_miles
+
+
+def _great_circle_distance_miles(start: RoutePoint, end: RoutePoint) -> float:
+    start_latitude = radians(start.latitude)
+    end_latitude = radians(end.latitude)
+    latitude_delta = end_latitude - start_latitude
+    longitude_delta = radians(end.longitude - start.longitude)
+    haversine = (
+        sin(latitude_delta / 2) ** 2
+        + cos(start_latitude) * cos(end_latitude) * sin(longitude_delta / 2) ** 2
+    )
     return 2 * EARTH_RADIUS_MILES * asin(min(1.0, sqrt(haversine)))
 
 
@@ -55,38 +71,42 @@ def sample_checkpoints(
             raise ValueError("Route coordinates are invalid")
 
     segments = []
-    total = 0.0
+    total_miles = 0.0
     for start, end in zip(geometry, geometry[1:]):
-        length = _distance(start, end)
-        if length > 0:
-            segments.append((start, end, total, length))
-            total += length
-    if total == 0:
+        length_miles = _great_circle_distance_miles(start, end)
+        if length_miles > 0:
+            segments.append(GeometrySegment(start, end, total_miles, length_miles))
+            total_miles += length_miles
+    if total_miles == 0:
         raise ValueError("Route geometry must have a positive length")
 
     departure_utc = departure.astimezone(timezone.utc)
-    targets = [0.0]
-    target = float(interval_miles)
-    while target < total:
-        targets.append(target)
-        target += interval_miles
-    targets.append(total)
+    checkpoint_miles = [0.0]
+    next_mile = float(interval_miles)
+    while next_mile < total_miles:
+        checkpoint_miles.append(next_mile)
+        next_mile += interval_miles
+    checkpoint_miles.append(total_miles)
 
     checkpoints = []
     segment_index = 0
-    for distance in targets:
-        while segment_index < len(segments) - 1 and distance > segments[segment_index][2] + segments[segment_index][3]:
+    for distance_miles in checkpoint_miles:
+        while (
+            segment_index < len(segments) - 1
+            and distance_miles > segments[segment_index].end_mile
+        ):
             segment_index += 1
-        start, end, segment_start, length = segments[segment_index]
-        fraction = min(1.0, max(0.0, (distance - segment_start) / length))
+        segment = segments[segment_index]
+        start, end = segment.start, segment.end
+        fraction = min(1.0, max(0.0, (distance_miles - segment.start_mile) / segment.length_miles))
         # Use the shorter longitude direction when a segment crosses the antimeridian.
         longitude_delta = (end.longitude - start.longitude + 180) % 360 - 180
         longitude = (start.longitude + fraction * longitude_delta + 180) % 360 - 180
         point = RoutePoint(start.latitude + fraction * (end.latitude - start.latitude), longitude)
-        if distance == 0:
+        if distance_miles == 0:
             point = geometry[0]
-        elif distance == total:
+        elif distance_miles == total_miles:
             point = geometry[-1]
-        eta = departure_utc + timedelta(seconds=duration_seconds * distance / total)
-        checkpoints.append(SampledCheckpoint(point, distance, eta))
+        eta = departure_utc + timedelta(seconds=duration_seconds * distance_miles / total_miles)
+        checkpoints.append(SampledCheckpoint(point, distance_miles, eta))
     return tuple(checkpoints)

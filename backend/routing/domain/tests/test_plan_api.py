@@ -27,7 +27,7 @@ class PlanApiTests(SimpleTestCase):
             service.assert_not_called()
 
     def test_identical_valid_requests_share_plan_but_changed_inputs_recalculate(self):
-        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip") as service, patch("routing.api.views.plan_data", return_value={"routes": []}) as representation:
+        with patch.dict("os.environ", {"GRAPHOPPER_API_KEY": "secret"}), patch("routing.api.views.plan_trip") as service, patch("routing.api.views.serialize_trip_plan", return_value={"routes": []}) as representation:
             for _ in range(2):
                 response = self.client.post("/api/routing/plan/", self.body, format="json")
                 self.assertEqual(response.status_code, 200)

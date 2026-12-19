@@ -9,63 +9,21 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { TripPlan } from "../api/plan";
 import { reverseGeocode } from "../api/locations";
-import { latestRadar } from "../api/radar";
-import { showRoutes } from "./mapRoutes";
+import {
+  addWeatherRadar,
+  findNearestVisiblePlace,
+  selectRouteAtMapPoint,
+} from "./mapInteractions";
+import { mountRouteOverlay } from "./mapRoutes";
 import { messages } from "../messages";
-import { type Location, type Target } from "./LocationField";
+import type { Location, LocationTarget } from "../api/locations";
 import { LocationPickerView } from "./LocationPickerView";
 import { useDeviceLocation } from "../hooks/useDeviceLocation";
 
 const text = messages.en;
-function visiblePlace(
-  map: maplibregl.Map,
-  point: maplibregl.Point,
-): Location | null {
-  const layers =
-    map
-      .getStyle()
-      ?.layers.filter(
-        (layer) =>
-          layer.type === "symbol" &&
-          "source-layer" in layer &&
-          layer["source-layer"] === "place",
-      )
-      .map((layer) => layer.id) ?? [];
-  if (!layers.length) return null;
-  const features = map.queryRenderedFeatures(
-    [
-      [point.x - 24, point.y - 24],
-      [point.x + 24, point.y + 24],
-    ],
-    { layers },
-  );
-  let closest: { location: Location; distance: number } | null = null;
-  for (const feature of features) {
-    if (feature.geometry.type !== "Point") continue;
-    const [longitude, latitude] = feature.geometry.coordinates;
-    const label: unknown =
-      feature.properties.name_en ?? feature.properties.name;
-    if (
-      typeof label !== "string" ||
-      !label.trim() ||
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude)
-    )
-      continue;
-    const projected = map.project([longitude, latitude]);
-    const distance = Math.hypot(projected.x - point.x, projected.y - point.y);
-    if (!closest || distance < closest.distance)
-      closest = {
-        location: { latitude, longitude, label: label.trim() },
-        distance,
-      };
-  }
-  return closest?.location ?? null;
-}
-
 export function LocationPicker({
   plan,
-  selectedRoute,
+  selectedRouteId,
   onSelectRoute,
   forecastHour,
   onLocationsChange,
@@ -73,7 +31,7 @@ export function LocationPicker({
   actions,
 }: {
   plan: TripPlan | null;
-  selectedRoute: string | null;
+  selectedRouteId: string | null;
   onSelectRoute: (id: string) => void;
   forecastHour: number | null;
   onLocationsChange: () => void;
@@ -82,22 +40,24 @@ export function LocationPicker({
 }): ReactElement {
   const [origin, setOrigin] = useState<Location | null>(null);
   const [destination, setDestination] = useState<Location | null>(null);
-  const [target, setTarget] = useState<Target>("origin");
+  const [target, setTarget] = useState<LocationTarget>("origin");
   const [mapError, setMapError] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const mapReady = useRef(false);
-  const routeOverlay = useRef<ReturnType<typeof showRoutes> | null>(null);
-  const displayRef = useRef({ selectedRoute, forecastHour });
-  displayRef.current = { selectedRoute, forecastHour };
-  const targetRef = useRef<Target>(target);
+  const routeOverlay = useRef<ReturnType<typeof mountRouteOverlay> | null>(
+    null,
+  );
+  const displayRef = useRef({ selectedRouteId, forecastHour });
+  displayRef.current = { selectedRouteId, forecastHour };
+  const targetRef = useRef<LocationTarget>(target);
   const planRef = useRef(plan);
   const fittedPlan = useRef<TripPlan | null>(null);
   const selectRouteRef = useRef(onSelectRoute);
-  const changeRef = useRef(onLocationsChange);
+  const locationsChangedRef = useRef(onLocationsChange);
   planRef.current = plan;
   selectRouteRef.current = onSelectRoute;
-  changeRef.current = onLocationsChange;
+  locationsChangedRef.current = onLocationsChange;
   const markers = useRef<maplibregl.Marker[]>([]);
   targetRef.current = target;
 
@@ -113,9 +73,9 @@ export function LocationPicker({
   useEffect(() => {
     if (!container.current) return;
     const reverseTimers: Partial<
-      Record<Target, ReturnType<typeof setTimeout>>
+      Record<LocationTarget, ReturnType<typeof setTimeout>>
     > = {};
-    const requests: Partial<Record<Target, AbortController>> = {};
+    const requests: Partial<Record<LocationTarget, AbortController>> = {};
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -140,69 +100,21 @@ export function LocationPicker({
       if (disposed) return;
       mapReady.current = true;
       setMapError(false);
-      void latestRadar()
-        .then((path) => {
-          if (disposed || map.getSource("weather-radar")) return;
-          map.addSource("weather-radar", {
-            type: "raster",
-            tiles: [
-              `https://tilecache.rainviewer.com${path}/256/{z}/{x}/{y}/2/1_1.png`,
-            ],
-            tileSize: 256,
-            maxzoom: 7,
-            attribution:
-              'Weather radar © <a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>',
-          });
-          const firstRouteLayer = map
-            .getStyle()
-            .layers?.find((layer) => layer.id.startsWith("result-route-"))?.id;
-          map.addLayer(
-            {
-              id: "weather-radar",
-              type: "raster",
-              source: "weather-radar",
-              paint: { "raster-opacity": 0.58 },
-            },
-            firstRouteLayer,
-          );
-        })
-        .catch(() => undefined);
+      addWeatherRadar(map, () => disposed);
     });
     map.on("click", ({ lngLat, point: screenPoint }) => {
       if (planRef.current) {
-        const layers = planRef.current.routes
-          .flatMap((_, index) => [
-            `result-checkpoints-${index}`,
-            `result-route-${index}`,
-          ])
-          .filter((id) => map.getLayer(id));
-        if (layers.length) {
-          const feature = map.queryRenderedFeatures(
-            [
-              [screenPoint.x - 8, screenPoint.y - 8],
-              [screenPoint.x + 8, screenPoint.y + 8],
-            ],
-            { layers },
-          )[0];
-          if (feature) {
-            const match = /^result-(?:checkpoints|route)-(\d+)$/.exec(
-              feature.layer.id,
-            );
-            const route = match
-              ? planRef.current.routes[Number(match[1])]
-              : undefined;
-            if (route) selectRouteRef.current(route.id);
-            if (typeof feature.properties.description === "string")
-              new maplibregl.Popup()
-                .setLngLat(lngLat)
-                .setText(feature.properties.description)
-                .addTo(map);
-          }
-        }
+        selectRouteAtMapPoint(
+          map,
+          planRef.current,
+          screenPoint,
+          lngLat,
+          selectRouteRef.current,
+        );
         return;
       }
-      changeRef.current();
-      const place = visiblePlace(map, screenPoint);
+      locationsChangedRef.current();
+      const place = findNearestVisiblePlace(map, screenPoint);
       const latitude = lngLat.lat;
       const longitude = ((((lngLat.lng + 180) % 360) + 360) % 360) - 180;
       const point = place ?? {
@@ -253,11 +165,11 @@ export function LocationPicker({
     const map = mapRef.current;
     if (!map || !plan) return;
     const draw = () => {
-      const { selectedRoute, forecastHour } = displayRef.current;
-      routeOverlay.current = showRoutes(
+      const { selectedRouteId, forecastHour } = displayRef.current;
+      routeOverlay.current = mountRouteOverlay(
         map,
         plan,
-        selectedRoute,
+        selectedRouteId,
         forecastHour,
         fittedPlan.current !== plan,
       );
@@ -273,8 +185,8 @@ export function LocationPicker({
   }, [plan]);
 
   useEffect(() => {
-    routeOverlay.current?.update(selectedRoute, forecastHour);
-  }, [selectedRoute, forecastHour]);
+    routeOverlay.current?.update(selectedRouteId, forecastHour);
+  }, [selectedRouteId, forecastHour]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -300,7 +212,10 @@ export function LocationPicker({
     }
   }, [origin, destination]);
 
-  function selectLocation(targetName: Target, location: Location): void {
+  function selectLocation(
+    targetName: LocationTarget,
+    location: Location,
+  ): void {
     deviceLocation.invalidateLocation(targetName);
     onLocationsChange();
     (targetName === "origin" ? setOrigin : setDestination)(location);
@@ -310,7 +225,7 @@ export function LocationPicker({
     });
   }
 
-  function clearLocation(targetName: Target): void {
+  function clearLocation(targetName: LocationTarget): void {
     deviceLocation.invalidateLocation(targetName);
     onLocationsChange();
     (targetName === "origin" ? setOrigin : setDestination)(null);
@@ -329,7 +244,7 @@ export function LocationPicker({
       actions={actions}
       locating={deviceLocation.locating}
       locationErrors={deviceLocation.locationErrors}
-      onLocate={deviceLocation.locate}
+      onLocate={deviceLocation.locateDevice}
       onClear={clearLocation}
       onSelect={selectLocation}
       onTargetChange={(nextTarget) => {

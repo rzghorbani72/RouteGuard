@@ -9,7 +9,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from routing.api.representations import plan_data
+from routing.api.representations import serialize_trip_plan
 from routing.api.serializers import CoordinateSerializer, PlanRequestSerializer
 from routing.domain.checkpoints import RoutePoint
 from routing.providers.graphhopper import RoutingProviderError
@@ -36,7 +36,7 @@ class CoordinateData(TypedDict):
     longitude: float
 
 
-class PlanData(TypedDict):
+class ValidatedPlanRequest(TypedDict):
     origin: CoordinateData
     destination: CoordinateData
     departure_at: datetime
@@ -44,7 +44,36 @@ class PlanData(TypedDict):
     sample_interval_miles: int
 
 
-class PlanView(APIView):
+def _get_or_create_trip_plan(data: ValidatedPlanRequest, routing_api_key: str) -> dict:
+    origin = RoutePoint(**data["origin"])
+    destination = RoutePoint(**data["destination"])
+    departure = data["departure_at"].astimezone(timezone.utc)
+    load_weight_lb = data["load_weight_lb"]
+    interval_miles = data["sample_interval_miles"]
+    query_key = cache_key(
+        "trip-plan-v1",
+        origin,
+        destination,
+        departure,
+        load_weight_lb,
+        interval_miles,
+        routing_api_key,
+        os.environ.get("TOMORROW_IO_API_KEY", "").strip(),
+    )
+    plan_cache = caches["trip_plans"]
+    # Check and populate the cache before another request can plan a trip.
+    with _plan_lock:
+        payload = plan_cache.get(query_key)
+        if payload is None:
+            plan = plan_trip(
+                origin, destination, departure, load_weight_lb, interval_miles, routing_api_key
+            )
+            payload = serialize_trip_plan(plan)
+            plan_cache.set(query_key, payload)
+    return payload
+
+
+class TripPlanView(APIView):
     def post(self, request):
         serializer = PlanRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -53,33 +82,9 @@ class PlanView(APIView):
             return Response({"detail": "Routing provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         # DRF validates these fields at runtime, but its type stubs do not
         # describe the shape of validated_data for this serializer.
-        data = cast(PlanData, serializer.validated_data)
-        origin = RoutePoint(**data["origin"])
-        destination = RoutePoint(**data["destination"])
-        departure = data["departure_at"].astimezone(timezone.utc)
-        load_weight_lb = data["load_weight_lb"]
-        interval_miles = data["sample_interval_miles"]
-        query_key = cache_key(
-            "trip-plan-v1",
-            origin,
-            destination,
-            departure,
-            load_weight_lb,
-            interval_miles,
-            routing_api_key,
-            os.environ.get("TOMORROW_IO_API_KEY", "").strip(),
-        )
-        plan_cache = caches["trip_plans"]
+        data = cast(ValidatedPlanRequest, serializer.validated_data)
         try:
-            # Check and populate the cache before another request can plan a trip.
-            with _plan_lock:
-                payload = plan_cache.get(query_key)
-                if payload is None:
-                    plan = plan_trip(
-                        origin, destination, departure, load_weight_lb, interval_miles, routing_api_key
-                    )
-                    payload = plan_data(plan)
-                    plan_cache.set(query_key, payload)
+            payload = _get_or_create_trip_plan(data, routing_api_key)
         except RoutingProviderError as error:
             if error.upstream_status == 429:
                 return rate_limit_response("graphhopper", "routing_rate_limited")
@@ -103,12 +108,12 @@ class ReverseGeocodeView(APIView):
     def get(self, request):
         serializer = CoordinateSerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        key = os.environ.get("GRAPHOPPER_API_KEY", "")
-        if not key:
+        geocoding_api_key = os.environ.get("GRAPHOPPER_API_KEY", "")
+        if not geocoding_api_key:
             return Response({"detail": "Geocoding provider is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         data = cast(CoordinateData, serializer.validated_data)
         try:
-            name = reverse_geocode(RoutePoint(**data), key)
+            name = reverse_geocode(RoutePoint(**data), geocoding_api_key)
         except GeocodingProviderError as error:
             if error.upstream_status == 429:
                 return rate_limit_response("graphhopper", "geocoding_rate_limited")

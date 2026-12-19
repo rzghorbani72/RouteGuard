@@ -1,75 +1,285 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
-import { searchLocations, type Location } from "../api/locations";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  searchLocations,
+  type Location,
+  type LocationTarget,
+} from "../api/locations";
 import { messages } from "../messages";
 
 const text = messages.en;
-export type Target = "origin" | "destination";
-export type { Location } from "../api/locations";
 
-export function LocationField({ target, value, onSelect, onClear, onLocate, locating, locationError }: { target: Target; value: Location | null; onSelect: (location: Location) => void; onClear: () => void; onLocate: () => void; locating: boolean; locationError: string }): ReactElement {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Location[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
+export function LocationField({
+  target,
+  value,
+  onSelect,
+  onClear,
+  onLocate,
+  locating,
+  locationError,
+}: {
+  target: LocationTarget;
+  value: Location | null;
+  onSelect: (location: Location) => void;
+  onClear: () => void;
+  onLocate: () => void;
+  locating: boolean;
+  locationError: string;
+}): ReactElement {
+  const [searchText, setSearchText] = useState("");
+  const [searchResults, setSearchResults] = useState<Location[]>([]);
+  const [searchError, setSearchError] = useState("");
+  const [isSearching, setSearching] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const resultList = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    if (open && activeIndex >= 0) resultList.current?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, open]);
+    if (suggestionsOpen && highlightedIndex >= 0)
+      resultList.current
+        ?.querySelector<HTMLElement>(
+          `[data-option-index="${highlightedIndex}"]`,
+        )
+        ?.scrollIntoView({ block: "nearest" });
+  }, [highlightedIndex, suggestionsOpen]);
   useEffect(() => {
     if (value) {
-      setResults([]);
-      setError("");
-      setLoading(false);
+      setSearchResults([]);
+      setSearchError("");
+      setSearching(false);
     }
   }, [value]);
   useEffect(() => {
-    const name = query.trim();
+    const name = searchText.trim();
     if (value || !name) return;
-    if (name.length < 2) { setError(text.searchShort); return; }
+    if (name.length < 2) {
+      setSearchError(text.searchShort);
+      return;
+    }
     let active = true;
     const timer = setTimeout(() => {
-      setLoading(true);
-      setError("");
+      setSearching(true);
+      setSearchError("");
       void searchLocations(name)
         .then((locations) => {
           if (active) {
-            setResults(locations);
-            setActiveIndex(-1);
-            setError(locations.length ? "" : name.length < 3 ? text.searchHint : text.searchEmpty);
+            setSearchResults(locations);
+            setHighlightedIndex(-1);
+            setSearchError(
+              locations.length
+                ? ""
+                : name.length < 3
+                  ? text.searchHint
+                  : text.searchEmpty,
+            );
           }
         })
-        .catch((reason: unknown) => { if (active) setError(reason instanceof Error && reason.message === text.searchRateLimited ? reason.message : text.searchError); })
-        .finally(() => { if (active) setLoading(false); });
+        .catch((reason: unknown) => {
+          if (active)
+            setSearchError(
+              reason instanceof Error &&
+                reason.message === text.searchRateLimited
+                ? reason.message
+                : text.searchError,
+            );
+        })
+        .finally(() => {
+          if (active) setSearching(false);
+        });
     }, 400);
-    return () => { clearTimeout(timer); active = false; };
-  }, [query, value]);
+    return () => {
+      clearTimeout(timer);
+      active = false;
+    };
+  }, [searchText, value]);
+
+  function resetSearchResults(): void {
+    setSearchResults([]);
+    setHighlightedIndex(-1);
+    setSearchError("");
+    setSearching(false);
+  }
 
   function selectLocation(location: Location): void {
-    setQuery(location.label);
-    setResults([]);
-    setActiveIndex(-1);
-    setError("");
-    setLoading(false);
-    setOpen(false);
+    setSearchText(location.label);
+    resetSearchResults();
+    setSuggestionsOpen(false);
     onSelect(location);
   }
 
-  return <fieldset className={`location-field location-${target}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}><legend><span className="location-symbol" aria-hidden="true">{target === "origin" ? text.originMarker : text.destinationMarker}</span>{target === "origin" ? text.origin : text.destination}</legend>
-    <label className="sr-only" htmlFor={`${target}-search`}>{target === "origin" ? text.origin : text.destination}: {text.searchLabel}</label>
-    <div className="search-container">
-      <div className="search-row"><input id={`${target}-search`} role="combobox" aria-autocomplete="list" aria-expanded={open && results.length > 0 && !value} aria-activedescendant={open && !value && activeIndex >= 0 && activeIndex < results.length ? `${target}-option-${activeIndex}` : undefined} value={value?.label ?? query} onFocus={() => { if (!value) setOpen(true); }} onChange={(event) => { setLoading(false); setResults([]); setActiveIndex(-1); setError(""); setOpen(true); setQuery(event.target.value); if (value || locating || locationError) onClear(); }} onKeyDown={(event) => {
-        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !value && results.length) { event.preventDefault(); setOpen(true); setActiveIndex((current) => event.key === "ArrowDown" ? (current + 1) % results.length : current <= 0 ? results.length - 1 : current - 1); }
-        if (event.key === "Enter" && open && results.length && !value) { event.preventDefault(); selectLocation(results[activeIndex >= 0 ? activeIndex : 0]); }
-        if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
-      }} placeholder={text.searchLabel} maxLength={100} aria-describedby={`${target}-search-status`} aria-controls={open && results.length && !value ? `${target}-search-results` : undefined} autoComplete="off" />{value && <button className="clear-location" type="button" aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`} onClick={() => { setQuery(""); setResults([]); setActiveIndex(-1); setError(""); setLoading(false); setOpen(false); onClear(); document.getElementById(`${target}-search`)?.focus(); }}><span aria-hidden="true">×</span></button>}</div>
-      <div id={`${target}-search-status`} role="status" className={`search-status${error && !loading ? " is-error" : ""}`}>{open && !value ? (loading ? text.searching : error) : ""}</div>
-      {open && results.length > 0 && !value && <ul ref={resultList} id={`${target}-search-results`} role="listbox" className="location-results" aria-label={text.searchResults}>{results.map((location, index) => <li id={`${target}-option-${index}`} role="option" aria-selected={index === activeIndex} data-option-index={index} key={`${location.latitude}-${location.longitude}-${index}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(index)} onClick={() => selectLocation(location)}>{location.label}</li>)}</ul>}
-    </div>
-    <button className="current-location" type="button" onClick={onLocate} disabled={locating} aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}><span aria-hidden="true">⌖</span> {locating ? text.locating : text.currentLocation}</button>
-    {locationError && <div className="sidebar-alert location-error" role="alert"><span className="sidebar-alert-icon" aria-hidden="true">!</span><p>{locationError}</p></div>}
-    <p className="sr-only" aria-live="polite">{value ? `${text.selectedLocation}: ${value.label}` : text.noLocation}</p>
-  </fieldset>;
-}
+  function handleSearchChange(event: ChangeEvent<HTMLInputElement>): void {
+    resetSearchResults();
+    setSuggestionsOpen(true);
+    setSearchText(event.target.value);
+    if (value || locating || locationError) onClear();
+  }
 
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+      !value &&
+      searchResults.length
+    ) {
+      event.preventDefault();
+      setSuggestionsOpen(true);
+      setHighlightedIndex((current) =>
+        event.key === "ArrowDown"
+          ? (current + 1) % searchResults.length
+          : current <= 0
+            ? searchResults.length - 1
+            : current - 1,
+      );
+    }
+    if (
+      event.key === "Enter" &&
+      suggestionsOpen &&
+      searchResults.length &&
+      !value
+    ) {
+      event.preventDefault();
+      selectLocation(
+        searchResults[highlightedIndex >= 0 ? highlightedIndex : 0],
+      );
+    }
+    if (event.key === "Escape" && suggestionsOpen) {
+      event.preventDefault();
+      setSuggestionsOpen(false);
+      setHighlightedIndex(-1);
+    }
+  }
+
+  function clearSelectedLocation(): void {
+    setSearchText("");
+    resetSearchResults();
+    setSuggestionsOpen(false);
+    onClear();
+    document.getElementById(`${target}-search`)?.focus();
+  }
+
+  return (
+    <fieldset
+      className={`location-field location-${target}`}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setSuggestionsOpen(false);
+      }}
+    >
+      <legend>
+        <span className="location-symbol" aria-hidden="true">
+          {target === "origin" ? text.originMarker : text.destinationMarker}
+        </span>
+        {target === "origin" ? text.origin : text.destination}
+      </legend>
+      <label className="sr-only" htmlFor={`${target}-search`}>
+        {target === "origin" ? text.origin : text.destination}:{" "}
+        {text.searchLabel}
+      </label>
+      <div className="search-container">
+        <div className="search-row">
+          <input
+            id={`${target}-search`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={
+              suggestionsOpen && searchResults.length > 0 && !value
+            }
+            aria-activedescendant={
+              suggestionsOpen &&
+              !value &&
+              highlightedIndex >= 0 &&
+              highlightedIndex < searchResults.length
+                ? `${target}-option-${highlightedIndex}`
+                : undefined
+            }
+            value={value?.label ?? searchText}
+            onFocus={() => {
+              if (!value) setSuggestionsOpen(true);
+            }}
+            onChange={handleSearchChange}
+            onKeyDown={handleSearchKeyDown}
+            placeholder={text.searchLabel}
+            maxLength={100}
+            aria-describedby={`${target}-search-status`}
+            aria-controls={
+              suggestionsOpen && searchResults.length && !value
+                ? `${target}-search-results`
+                : undefined
+            }
+            autoComplete="off"
+          />
+          {value && (
+            <button
+              className="clear-location"
+              type="button"
+              aria-label={`${text.clearLocation}: ${target === "origin" ? text.origin : text.destination}`}
+              onClick={clearSelectedLocation}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+        </div>
+        <div
+          id={`${target}-search-status`}
+          role="status"
+          className={`search-status${searchError && !isSearching ? " is-error" : ""}`}
+        >
+          {suggestionsOpen && !value
+            ? isSearching
+              ? text.searching
+              : searchError
+            : ""}
+        </div>
+        {suggestionsOpen && searchResults.length > 0 && !value && (
+          <ul
+            ref={resultList}
+            id={`${target}-search-results`}
+            role="listbox"
+            className="location-results"
+            aria-label={text.searchResults}
+          >
+            {searchResults.map((location, index) => (
+              <li
+                id={`${target}-option-${index}`}
+                role="option"
+                aria-selected={index === highlightedIndex}
+                data-option-index={index}
+                key={`${location.latitude}-${location.longitude}-${index}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => selectLocation(location)}
+              >
+                {location.label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <button
+        className="current-location"
+        type="button"
+        onClick={onLocate}
+        disabled={locating}
+        aria-label={`${target === "origin" ? text.origin : text.destination}: ${text.currentLocation}`}
+      >
+        <span aria-hidden="true">⌖</span>{" "}
+        {locating ? text.locating : text.currentLocation}
+      </button>
+      {locationError && (
+        <div className="sidebar-alert location-error" role="alert">
+          <span className="sidebar-alert-icon" aria-hidden="true">
+            !
+          </span>
+          <p>{locationError}</p>
+        </div>
+      )}
+      <p className="sr-only" aria-live="polite">
+        {value ? `${text.selectedLocation}: ${value.label}` : text.noLocation}
+      </p>
+    </fieldset>
+  );
+}

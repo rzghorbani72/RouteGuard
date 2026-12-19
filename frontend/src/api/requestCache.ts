@@ -5,9 +5,20 @@ export class RateLimitedError extends Error {
 
   constructor(message: string, retryAfter: string | null = null) {
     super(message);
-    const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : NaN;
-    const dateDelay = retryAfter && !Number.isFinite(seconds) ? Date.parse(retryAfter) - Date.now() : NaN;
-    this.retryDelayMs = Math.max(1000, Number.isFinite(seconds) ? seconds : Number.isFinite(dateDelay) ? dateDelay : 60_000);
+    const seconds =
+      retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : NaN;
+    const dateDelay =
+      retryAfter && !Number.isFinite(seconds)
+        ? Date.parse(retryAfter) - Date.now()
+        : NaN;
+    this.retryDelayMs = Math.max(
+      1000,
+      Number.isFinite(seconds)
+        ? seconds
+        : Number.isFinite(dateDelay)
+          ? dateDelay
+          : 60_000,
+    );
   }
 }
 
@@ -29,7 +40,11 @@ export function createRequestCache<T>(ttlMs: number, maxEntries: number) {
     }
   };
 
-  return (queryKey: QueryKey, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> => {
+  return (
+    queryKey: QueryKey,
+    load: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> => {
     if (signal?.aborted) return Promise.reject(signal.reason);
     const key = JSON.stringify(queryKey);
     const now = Date.now();
@@ -41,28 +56,37 @@ export function createRequestCache<T>(ttlMs: number, maxEntries: number) {
       const controller = new AbortController();
       const created: CacheEntry<T> = {
         promise: Promise.resolve().then(() => load(controller.signal)),
-        expiresAt: Infinity, controller, subscribers: 0, pending: true,
+        expiresAt: Infinity,
+        controller,
+        subscribers: 0,
+        pending: true,
       };
       entries.set(key, created);
-      void created.promise.then(() => {
-        created.pending = false;
-        created.expiresAt = Date.now() + ttlMs;
-        trim();
-      }, (error: unknown) => {
-        created.pending = false;
-        if (entries.get(key) !== created) return;
-        if (error instanceof RateLimitedError) {
-          created.expiresAt = Date.now() + error.retryDelayMs;
+      void created.promise.then(
+        () => {
+          created.pending = false;
+          created.expiresAt = Date.now() + ttlMs;
           trim();
-        } else {
-          entries.delete(key);
-        }
-      });
+        },
+        (error: unknown) => {
+          created.pending = false;
+          if (entries.get(key) !== created) return;
+          if (error instanceof RateLimitedError) {
+            created.expiresAt = Date.now() + error.retryDelayMs;
+            trim();
+          } else {
+            entries.delete(key);
+          }
+        },
+      );
       entry = created;
     }
     const shared = entry;
     shared.subscribers++;
-    if (!signal) return shared.promise.finally(() => { shared.subscribers--; });
+    if (!signal)
+      return shared.promise.finally(() => {
+        shared.subscribers--;
+      });
 
     return new Promise<T>((resolve, reject) => {
       const finish = () => {
@@ -78,11 +102,20 @@ export function createRequestCache<T>(ttlMs: number, maxEntries: number) {
         reject(signal.reason);
       };
       signal.addEventListener("abort", cancel, { once: true });
-      void shared.promise.then((value) => {
-        if (!signal.aborted) { finish(); resolve(value); }
-      }, (error: unknown) => {
-        if (!signal.aborted) { finish(); reject(error); }
-      });
+      void shared.promise.then(
+        (value) => {
+          if (!signal.aborted) {
+            finish();
+            resolve(value);
+          }
+        },
+        (error: unknown) => {
+          if (!signal.aborted) {
+            finish();
+            reject(error);
+          }
+        },
+      );
     });
   };
 }

@@ -11,6 +11,14 @@ backend/
 frontend/    React and TypeScript application
 ```
 
+## How trip planning works
+
+1. `frontend/src/app.tsx` renders the planner. `LocationPicker` handles location selection and `useTripPlanner` manages submission, cancellation and result state.
+2. `frontend/src/api/plan.ts` sends the request to Django and validates the response. The Django view and serializer in `routing/api/` validate the request and handle HTTP errors.
+3. `routing/services.py` coordinates routing, checkpoint sampling, shared weather forecasts, checkpoint assessments and route recommendation.
+4. `routing/providers/` retrieves external data and normalizes units. `routing/domain/` calculates checkpoint distances and ETAs, weather risk, route summaries and ranking.
+5. The API serializes the plan. `RouteResults` and the map use the same checkpoint weather display rules in `checkpointWeather.ts`. The user can select a route or change the forecast hour using the existing plan data.
+
 ## Local development
 
 Use Python 3.12 or newer and Node.js 22.12 or newer from a supported release line.

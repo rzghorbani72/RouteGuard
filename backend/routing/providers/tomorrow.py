@@ -23,7 +23,7 @@ MAX_POINTS = 25
 CACHE_SECONDS = 600
 logger = logging.getLogger(__name__)
 _forecast_lock = Lock()
-_next_request = 0.0
+_next_request_time = 0.0
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class TomorrowForecast:
         return Weather(None, None, None)
 
 
-def _number(value: object, *, nonnegative: bool = True) -> float | None:
+def _measurement(value: object, *, nonnegative: bool = True) -> float | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
@@ -49,8 +49,8 @@ def _number(value: object, *, nonnegative: bool = True) -> float | None:
     return float(value)
 
 
-def _convert(value: object, divisor: float) -> float | None:
-    number = _number(value)
+def _convert_measurement(value: object, divisor: float) -> float | None:
+    number = _measurement(value)
     return None if number is None else number / divisor
 
 
@@ -74,12 +74,12 @@ def parse_forecast(data: dict) -> TomorrowForecast:
                 raise ValueError("Missing weather values")
             code = values.get("weatherCode")
             weather = Weather(
-                wind_mph=_convert(values.get("windSpeed"), 0.44704),
-                rain_in_per_hour=_convert(values.get("rainIntensity"), 25.4),
-                snow_in_per_hour=_convert(values.get("snowIntensity"), 25.4),
-                visibility_m=_convert(values.get("visibility"), 0.001),
+                wind_mph=_convert_measurement(values.get("windSpeed"), 0.44704),
+                rain_in_per_hour=_convert_measurement(values.get("rainIntensity"), 25.4),
+                snow_in_per_hour=_convert_measurement(values.get("snowIntensity"), 25.4),
+                visibility_m=_convert_measurement(values.get("visibility"), 0.001),
                 weather_code=45 if code in (2000, 2100) else None,
-                temperature_c=_number(values.get("temperature"), nonnegative=False),
+                temperature_c=_measurement(values.get("temperature"), nonnegative=False),
             )
             samples.append((timestamp, weather))
         return TomorrowForecast(tuple(samples))
@@ -116,21 +116,21 @@ def fetch_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[Tomor
 
 
 def _fetch_cached_forecasts(points: tuple[RoutePoint, ...], api_key: str) -> tuple[TomorrowForecast, ...]:
-    global _next_request
+    global _next_request_time
     results = []
-    deadline = monotonic() + 15
+    request_deadline = monotonic() + 15
     for point in points:
         key = cache_key("tomorrow-forecast-v1", point)
         forecast = cache.get(key)
         if forecast is None:
             if is_rate_limited("tomorrow_io", api_key):
                 raise WeatherProviderError("Tomorrow.io is rate limited", code="weather_rate_limited", upstream_status=429, provider="tomorrow_io")
-            sleep(max(0, _next_request - monotonic()))
-            remaining = deadline - monotonic()
-            if remaining <= 0:
+            sleep(max(0, _next_request_time - monotonic()))
+            remaining_seconds = request_deadline - monotonic()
+            if remaining_seconds <= 0:
                 raise WeatherProviderError("Tomorrow.io forecast requests timed out", code="weather_timeout", provider="tomorrow_io")
-            _next_request = monotonic() + 0.4
-            forecast = _fetch_point(point, api_key, min(5, remaining))
+            _next_request_time = monotonic() + 0.4
+            forecast = _fetch_point(point, api_key, min(5, remaining_seconds))
             cache.set(key, forecast, CACHE_SECONDS)
         results.append(forecast)
     return tuple(results)

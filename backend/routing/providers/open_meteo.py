@@ -37,7 +37,7 @@ class WeatherProviderError(Exception):
         self.provider = provider
 
 
-def _measurement(value: object) -> float | None:
+def _nonnegative_measurement(value: object) -> float | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
@@ -49,7 +49,7 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
     """Use the first hourly timestamp at or after ETA (preceding-hour accumulation)."""
     if eta.tzinfo is None or eta.utcoffset() is None:
         raise ValueError("ETA must include a timezone")
-    missing = Weather(None, None, None)
+    missing_weather = Weather(None, None, None)
     stage = "forecast metadata"
     try:
         if not isinstance(data, dict) or data["utc_offset_seconds"] != 0:
@@ -58,19 +58,31 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
         stage = "required weather units"
         if not isinstance(units, dict):
             raise ValueError
-        expected = {"wind_speed_10m": ("mph", "mp/h"), "rain": ("mm",), "showers": ("mm",), "snowfall": ("cm",)}
-        if any(units.get(name) not in accepted for name, accepted in expected.items()):
+        required_units = {
+            "wind_speed_10m": ("mph", "mp/h"),
+            "rain": ("mm",),
+            "showers": ("mm",),
+            "snowfall": ("cm",),
+        }
+        if any(units.get(name) not in accepted for name, accepted in required_units.items()):
             raise ValueError
         stage = "hourly series"
         hourly = data["hourly"]
         if not isinstance(hourly, dict):
             raise ValueError
-        times = hourly["time"]
-        fields = [hourly[name] for name in expected]
-        if not isinstance(times, list) or not times or any(not isinstance(field, list) or len(field) != len(times) for field in fields):
+        raw_timestamps = hourly["time"]
+        measurement_series = [hourly[name] for name in required_units]
+        if (
+            not isinstance(raw_timestamps, list)
+            or not raw_timestamps
+            or any(
+                not isinstance(series, list) or len(series) != len(raw_timestamps)
+                for series in measurement_series
+            )
+        ):
             raise ValueError
         stage = "hourly timestamps"
-        parsed_times = [datetime.fromisoformat(value) for value in times]
+        parsed_times = [datetime.fromisoformat(value) for value in raw_timestamps]
         if any(time.tzinfo is not None for time in parsed_times):
             raise ValueError
         timestamps = [time.replace(tzinfo=timezone.utc) for time in parsed_times]
@@ -78,39 +90,48 @@ def weather_at_eta(data: object, eta: datetime) -> Weather:
             raise ValueError
         if any((end - start).total_seconds() != 3600 for start, end in zip(timestamps, timestamps[1:])):
             raise ValueError
-        instant = eta.astimezone(timezone.utc)
+        eta_utc = eta.astimezone(timezone.utc)
         # Do not extrapolate to before the first or after the last forecast hour.
-        if instant < timestamps[0] or instant > timestamps[-1]:
-            return missing
-        index = next(i for i, time in enumerate(timestamps) if time >= instant)
+        if eta_utc < timestamps[0] or eta_utc > timestamps[-1]:
+            return missing_weather
+        hour_index = next(index for index, timestamp in enumerate(timestamps) if timestamp >= eta_utc)
         stage = "required weather measurements"
-        wind, rain, showers, snow = (_measurement(field[index]) for field in fields)
-        total_rain = None if rain is None or showers is None else (rain + showers) / 25.4
-        optional = []
+        wind_mph, rain_mm, showers_mm, snow_cm = (
+            _nonnegative_measurement(series[hour_index]) for series in measurement_series
+        )
+        rain_inches = None if rain_mm is None or showers_mm is None else (rain_mm + showers_mm) / 25.4
+        optional_measurements = []
         for name, accepted_units in (("visibility", ("m",)), ("weather_code", ("wmo code",))):
             stage = name
             values = hourly.get(name)
             if values is None:
-                optional.append(None)
+                optional_measurements.append(None)
                 continue
-            if units.get(name) not in accepted_units or not isinstance(values, list) or len(values) != len(times):
+            if units.get(name) not in accepted_units or not isinstance(values, list) or len(values) != len(raw_timestamps):
                 raise ValueError
-            optional.append(_measurement(values[index]))
-        visibility, code = optional
-        if code is not None and not code.is_integer():
+            optional_measurements.append(_nonnegative_measurement(values[hour_index]))
+        visibility_m, weather_code = optional_measurements
+        if weather_code is not None and not weather_code.is_integer():
             raise ValueError
         stage = "temperature_2m"
         temperatures = hourly.get("temperature_2m")
         temperature = None
         if temperatures is not None:
-            if units.get("temperature_2m") != "°C" or not isinstance(temperatures, list) or len(temperatures) != len(times):
+            if units.get("temperature_2m") != "°C" or not isinstance(temperatures, list) or len(temperatures) != len(raw_timestamps):
                 raise ValueError
-            temperature = temperatures[index]
+            temperature = temperatures[hour_index]
             if temperature is not None:
                 if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not isfinite(temperature):
                     raise ValueError
                 temperature = float(temperature)
-        return Weather(wind, total_rain, None if snow is None else snow / 2.54, visibility, None if code is None else int(code), temperature)
+        return Weather(
+            wind_mph=wind_mph,
+            rain_in_per_hour=rain_inches,
+            snow_in_per_hour=None if snow_cm is None else snow_cm / 2.54,
+            visibility_m=visibility_m,
+            weather_code=None if weather_code is None else int(weather_code),
+            temperature_c=temperature,
+        )
     except (KeyError, TypeError, ValueError, IndexError, OverflowError) as exc:
         logger.warning("Open-Meteo forecast validation failed: stage=%s error_type=%s", stage, type(exc).__name__)
         raise WeatherProviderError("Weather provider returned an invalid response", validation_stage=stage) from exc

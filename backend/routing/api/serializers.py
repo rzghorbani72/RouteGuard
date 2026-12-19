@@ -4,6 +4,8 @@ from math import isfinite
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 
+from routing.domain.checkpoints import SUPPORTED_INTERVALS
+
 
 class FiniteFloatField(serializers.FloatField):
     def to_internal_value(self, data):
@@ -23,7 +25,7 @@ class PlanRequestSerializer(serializers.Serializer):
     destination = CoordinateSerializer()
     departure_at = serializers.CharField()
     load_weight_lb = FiniteFloatField(min_value=0)
-    sample_interval_miles = serializers.ChoiceField(choices=(10, 25, 50))
+    sample_interval_miles = serializers.ChoiceField(choices=SUPPORTED_INTERVALS)
 
     def validate_departure_at(self, value):
         try:

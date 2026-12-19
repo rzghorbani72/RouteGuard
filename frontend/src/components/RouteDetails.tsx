@@ -2,6 +2,15 @@ import type { Checkpoint } from "../api/plan";
 import { messages } from "../messages";
 import { weatherSymbols, type WeatherSymbol } from "./weatherSymbols";
 
+import {
+  checkpointWeather,
+  displayRisk,
+  hasFog,
+  hasFreezingAir,
+  hasLowVisibility,
+  riskLabel,
+} from "./checkpointWeather";
+
 const text = messages.en;
 const markerLegend: { icon: WeatherSymbol; label: string }[] = [
   { icon: "visibility", label: text.markerVisibility },
@@ -44,12 +53,7 @@ export function MarkerLegend() {
   );
 }
 
-export function riskName(risk: string): string {
-  const labels: Record<string, string> = text.riskLabels;
-  return labels[risk] ?? text.unknown;
-}
-
-export function measurement(value: number | null, unit: string): string {
+function formatMeasurement(value: number | null, unit: string): string {
   return value === null ? text.unknown : `${value.toFixed(2)} ${unit}`;
 }
 
@@ -64,11 +68,8 @@ export function CheckpointRow({
   last: boolean;
   hour: number | null;
 }) {
-  const data = hour === null ? point : point.forecast[hour];
-  const risk =
-    data.missing_weather.length && (!data.risk || data.risk === "low")
-      ? "unknown"
-      : (data.risk ?? "unknown");
+  const data = checkpointWeather(point, hour);
+  const risk = displayRisk(data);
   return (
     <li className={`timeline-checkpoint timeline-risk-${risk}`}>
       <span className={`timeline-marker risk-bg-${risk}`} aria-hidden="true">
@@ -95,7 +96,7 @@ export function CheckpointRow({
           {data.missing_weather.length && risk !== "unknown"
             ? `${text.observedRisk}: `
             : ""}
-          {riskName(risk)}
+          {riskLabel(risk)}
         </span>
       </div>
       <div className="timeline-meta">
@@ -115,15 +116,19 @@ export function CheckpointRow({
       <div className="timeline-weather">
         <span>
           {text.wind}:{" "}
-          <strong>{measurement(data.weather.wind_mph, "mph")}</strong>
+          <strong>{formatMeasurement(data.weather.wind_mph, "mph")}</strong>
         </span>
         <span>
           {text.rain}:{" "}
-          <strong>{measurement(data.weather.rain_in_per_hour, "in/hr")}</strong>
+          <strong>
+            {formatMeasurement(data.weather.rain_in_per_hour, "in/hr")}
+          </strong>
         </span>
         <span>
           {text.snow}:{" "}
-          <strong>{measurement(data.weather.snow_in_per_hour, "in/hr")}</strong>
+          <strong>
+            {formatMeasurement(data.weather.snow_in_per_hour, "in/hr")}
+          </strong>
         </span>
       </div>
       <div className="timeline-visibility">
@@ -138,16 +143,13 @@ export function CheckpointRow({
           ? text.unknown
           : `${data.weather.temperature_c.toFixed(1)} °C`}
       </div>
-      {data.weather.temperature_c !== null &&
-        data.weather.temperature_c <= 0 && (
-          <p className="fog-warning">{text.freezingAirWarning}</p>
-        )}
-      {data.weather.visibility_m !== null &&
-        data.weather.visibility_m <= 402.336 && (
-          <p className="fog-warning">{text.lowVisibilityForecast}</p>
-        )}
-      {(data.weather.weather_code === 45 ||
-        data.weather.weather_code === 48) && (
+      {hasFreezingAir(data.weather) && (
+        <p className="fog-warning">{text.freezingAirWarning}</p>
+      )}
+      {hasLowVisibility(data.weather) && (
+        <p className="fog-warning">{text.lowVisibilityForecast}</p>
+      )}
+      {hasFog(data.weather) && (
         <p className="fog-warning">{text.fogForecast}</p>
       )}
       {data.missing_weather.length > 0 && (
@@ -159,4 +161,3 @@ export function CheckpointRow({
     </li>
   );
 }
-

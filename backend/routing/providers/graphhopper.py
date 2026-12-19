@@ -48,23 +48,36 @@ def parse_routes(data: object) -> tuple[ProviderRoute, ...]:
         if not isinstance(data, dict) or not isinstance(data.get("paths"), list):
             raise ValueError
         routes = []
-        seen = set()
+        seen_geometries = set()
         for path in data["paths"]:
-            distance = float(path["distance"])
-            duration = float(path["time"])
+            distance_meters = float(path["distance"])
+            duration_milliseconds = float(path["time"])
             points = path["points"]
             if points["type"] != "LineString" or not isinstance(points["coordinates"], list):
                 raise ValueError
-            geometry = tuple(RoutePoint(float(coord[1]), float(coord[0])) for coord in points["coordinates"] if len(coord) == 2)
+            geometry = tuple(
+                RoutePoint(latitude=float(coordinate[1]), longitude=float(coordinate[0]))
+                for coordinate in points["coordinates"]
+                if len(coordinate) == 2
+            )
             if len(geometry) != len(points["coordinates"]) or len(geometry) < 2:
                 raise ValueError
             if not all(_valid_point(point) for point in geometry) or len(set(geometry)) < 2:
                 raise ValueError
-            if not isfinite(distance) or distance <= 0 or not isfinite(duration) or duration <= 0:
+            if (
+                not isfinite(distance_meters)
+                or distance_meters <= 0
+                or not isfinite(duration_milliseconds)
+                or duration_milliseconds <= 0
+            ):
                 raise ValueError
-            if geometry not in seen:
-                routes.append(ProviderRoute(geometry, distance / METERS_PER_MILE, duration / 1000))
-                seen.add(geometry)
+            if geometry not in seen_geometries:
+                routes.append(ProviderRoute(
+                    geometry=geometry,
+                    distance_miles=distance_meters / METERS_PER_MILE,
+                    duration_seconds=duration_milliseconds / 1000,
+                ))
+                seen_geometries.add(geometry)
         if not routes:
             raise ValueError
         return tuple(routes)

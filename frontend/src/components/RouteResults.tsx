@@ -1,4 +1,4 @@
-import type { TripPlan } from "../api/plan";
+import { FORECAST_HORIZON_HOURS, type TripPlan } from "../api/plan";
 import { messages } from "../messages";
 
 import { RouteCard } from "./RouteCard";
@@ -7,13 +7,13 @@ const text = messages.en;
 
 export function RouteResults({
   plan,
-  selectedRoute,
+  selectedRouteId,
   onSelectRoute,
   forecastHour,
   onForecastHour,
 }: {
   plan: TripPlan;
-  selectedRoute: string | null;
+  selectedRouteId: string | null;
   onSelectRoute: (id: string) => void;
   forecastHour: number | null;
   onForecastHour: (hour: number | null) => void;
@@ -51,13 +51,16 @@ export function RouteResults({
           id="forecast-hour"
           type="range"
           min="0"
-          max="48"
+          max={FORECAST_HORIZON_HOURS}
           step="1"
           value={forecastHour ?? 0}
           onChange={(event) => onForecastHour(Number(event.target.value))}
           onClick={(event) => onForecastHour(Number(event.currentTarget.value))}
           onKeyDown={(event) => {
-            if (forecastHour === null && ["Home", "ArrowLeft", "ArrowDown"].includes(event.key)) {
+            if (
+              forecastHour === null &&
+              ["Home", "ArrowLeft", "ArrowDown"].includes(event.key)
+            ) {
               onForecastHour(0);
             }
           }}
@@ -65,7 +68,7 @@ export function RouteResults({
         <div className="forecast-range">
           <span>0h</span>
           <span>24h</span>
-          <span>48h</span>
+          <span>{FORECAST_HORIZON_HOURS}h</span>
         </div>
         {forecastHour !== null && plan.forecast_start && (
           <time>
@@ -78,9 +81,13 @@ export function RouteResults({
       <p className="segment-note">{text.riskScope}</p>
       <p className="segment-note">
         {plan.weather_source === "tomorrow_io" ? (
-          <a href="https://www.tomorrow.io/" target="_blank" rel="noreferrer">{text.tomorrowForecastAttribution}</a>
+          <a href="https://www.tomorrow.io/" target="_blank" rel="noreferrer">
+            {text.tomorrowForecastAttribution}
+          </a>
         ) : (
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{text.openMeteoForecastAttribution}</a>
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+            {text.openMeteoForecastAttribution}
+          </a>
         )}
       </p>
       <div className="route-grid">
@@ -90,7 +97,7 @@ export function RouteResults({
             route={route}
             index={index}
             recommended={route.id === plan.recommended_route_id}
-            selected={route.id === selectedRoute}
+            selected={route.id === selectedRouteId}
             onSelect={() => onSelectRoute(route.id)}
             hour={forecastHour}
           />
