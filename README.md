@@ -56,7 +56,8 @@ Configure API keys in the backend environment.
 ### React Native app (Expo)
 
 The native client is in `mobile/`. It currently supports coordinate-based trip
-planning and route comparison. Start Django as above, then run:
+planning and route comparison, city search, a route map, checkpoint weather,
+and a forecast hour selector. Start Django as above, then run:
 
 ```bash
 cd mobile
@@ -68,6 +69,8 @@ Expo uses `http://10.0.2.2:8000` as the Android emulator default. Set
 `EXPO_PUBLIC_API_URL` to a backend address reachable from the device for iOS
 simulator or a physical phone (for example, your development machine's LAN IP).
 The phone and backend must be on a network that permits the connection.
+The Android emulator requires a Google Maps API key for native map tiles in a
+standalone build; Expo Go can use its bundled map configuration.
 
 ## API
 
