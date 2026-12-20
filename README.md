@@ -53,6 +53,22 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Vite proxies `/api` request
 
 Configure API keys in the backend environment.
 
+### React Native app (Expo)
+
+The native client is in `mobile/`. It currently supports coordinate-based trip
+planning and route comparison. Start Django as above, then run:
+
+```bash
+cd mobile
+npm install
+npm run start
+```
+
+Expo uses `http://10.0.2.2:8000` as the Android emulator default. Set
+`EXPO_PUBLIC_API_URL` to a backend address reachable from the device for iOS
+simulator or a physical phone (for example, your development machine's LAN IP).
+The phone and backend must be on a network that permits the connection.
+
 ## API
 
 | Method | Endpoint | Description |

@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "RouteGuard",
+    "slug": "routeguard-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true },
+    "android": { "edgeToEdgeEnabled": true }
+  }
+}
