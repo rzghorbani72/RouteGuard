@@ -55,22 +55,38 @@ Configure API keys in the backend environment.
 
 ### React Native app (Expo)
 
-The native client is in `mobile/`. It currently supports coordinate-based trip
-planning and route comparison, city search, a route map, checkpoint weather,
-and a forecast hour selector. Start Django as above, then run:
+The native client is in `mobile/` and uses Expo SDK 54. Search for trip
+locations (or enter latitude and longitude), choose local departure date and
+time, and compare routes. The results screen includes a native map, route
+risk summaries, checkpoint weather, and a 48-hour forecast slider.
 
 ```bash
 cd mobile
-npm install
+npm ci
 npm run start
 ```
 
-Expo uses `http://10.0.2.2:8000` as the Android emulator default. Set
-`EXPO_PUBLIC_API_URL` to a backend address reachable from the device for iOS
-simulator or a physical phone (for example, your development machine's LAN IP).
-The phone and backend must be on a network that permits the connection.
-The Android emulator requires a Google Maps API key for native map tiles in a
-standalone build; Expo Go can use its bundled map configuration.
+Open the app with Expo Go or an Android or iOS simulator. The default backend
+address is `http://10.0.2.2:8000` for the standard Android emulator and
+`http://localhost:8000` for iOS. To use a physical device, copy
+`mobile/.env.example` to `mobile/.env` and set `EXPO_PUBLIC_API_URL` to a
+reachable Django server, such as a hosted HTTPS backend. For LAN development,
+bind Django to `0.0.0.0:8000` and include the development machine's LAN address
+in `DJANGO_ALLOWED_HOSTS`. Both devices must be on a network that permits the
+connection.
+
+For a standalone Android build, set `GOOGLE_MAPS_ANDROID_API_KEY` in the
+build environment or local `mobile/.env`. The app configuration passes this
+key to the Maps SDK for Android. Restrict it to your app's Android package
+and signing certificate. Expo Go uses its bundled map configuration.
+
+Verify the native client from `mobile/`.
+
+```bash
+npm run typecheck
+npx expo install --check
+npx expo export --platform android
+```
 
 ## API
 
